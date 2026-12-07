@@ -6,7 +6,6 @@ import {
   Head,
   Heading,
   Html,
-  Link,
   Preview,
   pixelBasedPreset,
   Section,
@@ -38,11 +37,7 @@ const EmailLayout = ({ children, preview }: EmailLayoutProps) => (
           </Section>
 
           <Section className="text-center mt-[24px]">
-            <Text className="text-[12px] text-[#6e6e73] m-0">
-              <Link href="https://github.com" className="text-[#6e6e73] underline">
-                Typescript API Kit
-              </Link>
-            </Text>
+            <Text className="text-[12px] text-[#6e6e73] m-0">Typescript API Kit</Text>
           </Section>
         </Container>
       </Body>

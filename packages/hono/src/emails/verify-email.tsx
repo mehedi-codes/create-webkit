@@ -35,7 +35,7 @@ const VerifyEmail = ({ name, link, expireTime }: VerifyEmailProps) => (
 
 VerifyEmail.PreviewProps = {
   expireTime: "24 hours",
-  link: "https://yourapp.com/verify-email?token=abc123xyz789",
+  link: "http://localhost:3000/verify-email?token=abc123xyz789",
   name: "John Doe",
 } satisfies VerifyEmailProps;
 

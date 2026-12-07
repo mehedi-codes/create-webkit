@@ -36,7 +36,7 @@ const ResetPassword = ({ name, link, expireTime }: ResetPasswordProps) => (
 
 ResetPassword.PreviewProps = {
   expireTime: "24 hours",
-  link: "https://yourapp.com/reset-password?token=abc123xyz789",
+  link: "http://localhost:3000/reset-password?token=abc123xyz789",
   name: "John Doe",
 } satisfies ResetPasswordProps;
 
