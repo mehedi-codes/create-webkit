@@ -3,6 +3,8 @@ import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadManifest, matchesRule } from "../src/manifest.js";
+import { selectFiles } from "../src/compose.js";
+import type { Manifest } from "../src/types.js";
 
 const dirs: string[] = [];
 
@@ -12,6 +14,16 @@ const kitDir = async (manifest: unknown) => {
   await mkdir(join(root, "kit"));
   await writeFile(join(root, "kit", "kit.manifest.json"), JSON.stringify(manifest), "utf8");
   return root;
+};
+
+const setup = async (manifest: Manifest, files: string[]) => {
+  const root = await mkdtemp(join(tmpdir(), "webkit-select-"));
+  dirs.push(root);
+  for (const file of files) {
+    await mkdir(join(root, file, ".."), { recursive: true });
+    await writeFile(join(root, file), file, "utf8");
+  }
+  return { root, manifest };
 };
 
 afterEach(async () => {
@@ -56,5 +68,69 @@ describe("matchesRule", () => {
     expect(matchesRule(rule, { db: "postgres", auth: "better-auth" })).toBe(true);
     expect(matchesRule(rule, { db: "postgres", auth: "none" })).toBe(false);
     expect(matchesRule(rule, { db: "none", auth: "better-auth" })).toBe(false);
+  });
+});
+
+describe("selectFiles", () => {
+  test("when excludes files when the condition does not match", async () => {
+    const { root, manifest } = await setup(
+      { id: "kit", kind: "client", files: [{ path: "src/auth.ts", when: { auth: "better-auth" } }] },
+      ["src/auth.ts"],
+    );
+    expect(await selectFiles(root, manifest, { auth: "none" })).toEqual([]);
+    expect(await selectFiles(root, manifest, { auth: "better-auth" })).toEqual([
+      { dest: "src/auth.ts", src: "src/auth.ts" },
+    ]);
+  });
+
+  test("unless excludes files when the condition matches", async () => {
+    const { root, manifest } = await setup(
+      { id: "kit", kind: "client", files: [{ path: "src/plain.ts", unless: { auth: "better-auth" } }] },
+      ["src/plain.ts"],
+    );
+    expect(await selectFiles(root, manifest, { auth: "none" })).toEqual([
+      { dest: "src/plain.ts", src: "src/plain.ts" },
+    ]);
+    expect(await selectFiles(root, manifest, { auth: "better-auth" })).toEqual([]);
+  });
+
+  test("overlapping rules dedupe", async () => {
+    const { root, manifest } = await setup(
+      { id: "kit", kind: "client", files: [{ path: "src/**" }, { path: "src/a.ts" }] },
+      ["src/a.ts", "src/b.ts"],
+    );
+    const selected = await selectFiles(root, manifest, {});
+    expect(selected.map((file) => file.dest).sort()).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+
+  test("NEVER_COPY is respected even if a rule matches", async () => {
+    const { root, manifest } = await setup(
+      { id: "kit", kind: "client", files: [{ path: "**" }] },
+      ["src/a.ts", "README.md", "bun.lock"],
+    );
+    expect(await selectFiles(root, manifest, {})).toEqual([{ dest: "src/a.ts", src: "src/a.ts" }]);
+  });
+
+  test("render keys are always selected with an empty src", async () => {
+    const { root, manifest } = await setup(
+      {
+        id: "kit",
+        kind: "client",
+        files: [],
+        render: { "package.json": "./render/package-json.ts" },
+      },
+      [],
+    );
+    expect(await selectFiles(root, manifest, {})).toEqual([{ dest: "package.json", src: "" }]);
+  });
+
+  test("output renames a single file and keeps the original src", async () => {
+    const { root, manifest } = await setup(
+      { id: "kit", kind: "client", files: [{ path: "src/full.ts", output: "src/index.ts" }] },
+      ["src/full.ts"],
+    );
+    expect(await selectFiles(root, manifest, {})).toEqual([
+      { dest: "src/index.ts", src: "src/full.ts" },
+    ]);
   });
 });
