@@ -1,8 +1,8 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { Scalar } from "@scalar/hono-api-reference";
 import { auth } from "@/config/auth.js";
 import { exampleRoutes } from "@/modules/example/example.api.js";
 import type { AppBindings } from "@/types/index.js";
+import { docsPage } from "@/views/docs-page.js";
 import { landingPage } from "@/views/landing-page.js";
 
 export const registerRoutes = (app: OpenAPIHono<AppBindings>) => {
@@ -67,11 +67,5 @@ export const registerRoutes = (app: OpenAPIHono<AppBindings>) => {
         },
       });
     })
-    .get(
-      "/api/v1/docs",
-      Scalar({
-        pageTitle: "Typescript API Kit API",
-        url: "/api/v1/openapi.json",
-      }),
-    );
+    .get("/api/v1/docs", (c) => c.html(docsPage));
 };
