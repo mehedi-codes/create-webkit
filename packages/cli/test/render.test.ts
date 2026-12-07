@@ -10,8 +10,9 @@ import {
   pickScripts,
   stableJson,
 } from "../src/render/package-json.js";
-import { makeInput } from "./helpers.js";
+import { makeInput, makeContext } from "./helpers.js";
 import type { Draft } from "../src/resolve.js";
+import { renderAgents, renderReadme } from "../src/render/readme.js";
 import type { PackageJson, Renderer } from "../src/types.js";
 
 const packagesDir = resolve(import.meta.dir, "..", "..");
@@ -287,6 +288,62 @@ describe("frontend renderers", () => {
     expect(await astro(draft, "env-example")).toMatchSnapshot("astro env-example");
     expect(await tanstack(draft, "index-html")).toMatchSnapshot("tanstack index-html");
     expect(await tanstack(draft, "app-name")).toMatchSnapshot("tanstack app-name");
+  });
+});
+
+describe("readme and agents", () => {
+  const monorepo = makeContext({
+    clients: ["astro", "tanstack-router"],
+    server: "hono",
+    db: "postgres",
+    auth: "better-auth",
+  });
+  const single = makeContext({ clients: ["astro"], server: "none" });
+
+  test("readme has the required sections", () => {
+    const readme = renderReadme(monorepo);
+    for (const section of [
+      "# my-app",
+      "Generated locally by webkit.",
+      "## Apps",
+      "## Setup",
+      "## API",
+      "## Email",
+      "## Ports",
+      "## Local only",
+    ]) {
+      expect(readme).toContain(section);
+    }
+    expect(readme).toContain("http://localhost:3000/api/v1/docs");
+    expect(readme).toContain("apps/api/.emails/");
+    expect(readme).not.toContain("https://");
+  });
+
+  test("readme uses monorepo paths", () => {
+    const readme = renderReadme(monorepo);
+    expect(readme).toContain("`apps/public`");
+    expect(readme).toContain("`apps/private`");
+    expect(readme).toContain("`apps/api`");
+    expect(readme).toContain("apps/api/.env.example");
+  });
+
+  test("readme uses root paths for a single app", () => {
+    const readme = renderReadme(single);
+    expect(readme).toContain("| astro | `.` | `my-app` | 4321 |");
+    expect(readme).not.toContain("## API");
+    expect(readme).not.toContain("## Email");
+    expect(readme).not.toContain("https://");
+  });
+
+  test("agents guide describes the layout and features", () => {
+    const agents = renderAgents(monorepo);
+    expect(agents).toContain("# my-app — Agent Guide");
+    expect(agents).toContain("This project is a monorepo.");
+    expect(agents).toContain("Clients: astro, tanstack-router");
+    expect(agents).toContain("Database: postgres");
+    expect(agents).toContain("Auth: better-auth");
+    expect(agents).toContain("Biome");
+    expect(agents).not.toContain("https://");
   });
 });
 
