@@ -1,0 +1,59 @@
+{
+  "name": "ts-api-kit",
+  "version": "1.0.0",
+  "description": "Production-grade Hono backend boilerplate with authentication, database, email, and OpenAPI docs pre-wired.",
+  "type": "module",
+  "engines": {
+    "node": "20.x"
+  },
+  "scripts": {
+    "dev": "bun run --watch --env-file=.env.development src/index.ts",
+    "build": "tsc && tsc-alias",
+    "start": "node dist/index.js",
+    "email:dev": "email dev --dir src/emails --port 3333",
+    "email:build": "email build --dir src/emails",
+    "email:export": "email export --outDir emails-out --pretty --plainText --dir src/emails",
+    "format": "bun biome format --write .",
+    "lint": "bun biome lint .",
+    "type-check": "tsc --noEmit",
+    "fix": "bun biome check --write .",
+    "db:push": "bun --env-file=.env.development drizzle-kit push",
+    "db:generate": "bun --env-file=.env.development drizzle-kit generate",
+    "db:seed": "bun --env-file=.env.development src/utils/seed-db.ts",
+    "db:studio": "bun --env-file=.env.development drizzle-kit studio",
+    "db:auth": "bun --env-file=.env.development better-auth generate -y --output src/modules/auth/auth.schema.ts --config src/config/auth.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.0.12",
+    "@hono/zod-openapi": "^1.5.1",
+    "@hono/zod-validator": "^0.9.0",
+    "@neondatabase/serverless": "^1.1.0",
+    "@node-rs/argon2": "^2.0.2",
+    "@scalar/hono-api-reference": "^0.11.11",
+    "better-auth": "^1.6.25",
+    "drizzle-orm": "^1.0.0-rc.4",
+    "drizzle-seed": "^0.3.1",
+    "drizzle-zod": "^0.8.3",
+    "hono": "^4.12.32",
+    "hono-pino": "^0.10.3",
+    "nodemailer": "^9.0.3",
+    "pino": "^10.3.1",
+    "pino-pretty": "^13.1.3",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-email": "^6.9.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@better-auth/cli": "^1.4.21",
+    "@biomejs/biome": "2.5.5",
+    "@react-email/ui": "^6.9.1",
+    "@types/node": "^26.1.2",
+    "@types/nodemailer": "^8.0.1",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "drizzle-kit": "^1.0.0-rc.4",
+    "tsc-alias": "^1.9.1",
+    "typescript": "^7.0.2"
+  }
+}

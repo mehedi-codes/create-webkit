@@ -1,0 +1,13 @@
+{
+  "name": "webkit-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "cd packages/cli && bun test",
+    "typecheck": "tsc -p tsconfig.json",
+    "verify": "bun scripts/verify.ts",
+    "link": "cd packages/cli && bun link",
+    "webkit": "bun packages/cli/src/index.ts"
+  }
+}

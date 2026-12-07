@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ts-api-kit
+    runtime: node
+    plan: free
+    buildCommand: bun install --ignore-scripts && bun run build
+    startCommand: bun run start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: BETTER_AUTH_URL
+        value: https://your-app.onrender.com
+      - key: BETTER_AUTH_TRUSTED_ORIGINS
+        value: https://your-app.onrender.com
+      - key: LOG_LEVEL
+        value: info

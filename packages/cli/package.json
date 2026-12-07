@@ -1,0 +1,6 @@
+{
+  "name": "webkit-cli",
+  "private": true,
+  "type": "module",
+  "bin": { "webkit": "./src/index.ts" }
+}
