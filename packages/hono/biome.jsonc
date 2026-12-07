@@ -47,7 +47,7 @@
       },
       "performance": {
         "noBarrelFile": "off", // barrel exports lead to cleaner imports
-        "noDelete": "off", // disabled due to https://github.com/biomejs/biome/issues/4093
+        "noDelete": "off", // disabled due to an upstream biome bug
         "noNamespaceImport": "off" // namespaces are cool
       },
       "style": {
@@ -68,7 +68,7 @@
             "filenameCases": ["kebab-case", "camelCase", "PascalCase", "export"]
           }
         },
-        // disabled due to https://github.com/biomejs/biome/issues/8450
+        // disabled due to an upstream biome bug
         "useImportType": {
           "level": "warn",
           "options": {

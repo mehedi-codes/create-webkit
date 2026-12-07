@@ -12,10 +12,10 @@ import { createHono } from "./create-hono.js";
 
 export const createApp = () => {
   const app = createHono();
-  const trustedOrigins = env.BETTER_AUTH_TRUSTED_ORIGINS.split(",")
+  const corsOrigins = env.CORS_ORIGINS.split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
-  app.use("*", cors({ origin: trustedOrigins.length > 0 ? trustedOrigins : "*" }));
+  app.use("*", cors({ origin: corsOrigins.length > 0 ? corsOrigins : "*" }));
   app.use("*", secureHeaders());
   app.use("*", requestId());
   app.use("*", favicon("📓"));
