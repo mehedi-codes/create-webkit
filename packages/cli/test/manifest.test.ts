@@ -3,8 +3,11 @@ import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadManifest, matchesRule } from "../src/manifest.js";
-import { selectFiles } from "../src/compose.js";
+import { NEVER_COPY, NEVER_COPY_GLOBS, expandRulePaths, selectFiles } from "../src/compose.js";
 import type { Manifest } from "../src/types.js";
+import { glob } from "tinyglobby";
+import { resolve } from "node:path";
+import { existsSync } from "node:fs";
 
 const dirs: string[] = [];
 
@@ -133,4 +136,45 @@ describe("selectFiles", () => {
       { dest: "src/index.ts", src: "src/full.ts" },
     ]);
   });
+});
+
+describe("kit manifests", () => {
+  const packagesDir = resolve(import.meta.dir, "..", "..");
+  const kits = ["astro", "tanstack-router", "hono"];
+  const conditionKeys = new Set(["auth", "db", "server", "runtime", "layout", "monorepoTool"]);
+
+  for (const id of kits) {
+    test(`${id} covers every kit file`, async () => {
+      const kitDir = join(packagesDir, id);
+      const manifest = await loadManifest(packagesDir, id);
+      const covered = new Set(await expandRulePaths(kitDir, manifest));
+      for (const key of Object.keys(manifest.render ?? {})) covered.add(key);
+
+      const walked = await glob("**/*", {
+        cwd: kitDir,
+        onlyFiles: true,
+        ignore: NEVER_COPY_GLOBS,
+      });
+      const missing = walked.filter((file) => !covered.has(file) && !NEVER_COPY.has(file));
+      expect(missing).toEqual([]);
+    });
+
+    test(`${id} render keys and conditions are valid`, async () => {
+      const kitDir = join(packagesDir, id);
+      const manifest = await loadManifest(packagesDir, id);
+      for (const key of Object.keys(manifest.render ?? {})) {
+        expect(key.includes("..")).toBe(false);
+        expect(key.startsWith("/")).toBe(false);
+        // `.env.example` is render-only for the frontend kits.
+        if (key !== ".env.example") expect(existsSync(join(kitDir, key))).toBe(true);
+      }
+      for (const rule of manifest.files) {
+        for (const condition of [rule.when, rule.unless]) {
+          for (const name of Object.keys(condition ?? {})) {
+            expect(conditionKeys.has(name)).toBe(true);
+          }
+        }
+      }
+    });
+  }
 });
