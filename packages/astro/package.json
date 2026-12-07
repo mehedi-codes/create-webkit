@@ -15,6 +15,6 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "cross-env": "^10.1.0",
-    "typescript": "^7.0.2"
+    "typescript": "6"
   }
 }
