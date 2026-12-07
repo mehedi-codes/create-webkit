@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   basePackageJson,
   escapeHtml,
@@ -286,4 +288,46 @@ describe("frontend renderers", () => {
     expect(await tanstack(draft, "index-html")).toMatchSnapshot("tanstack index-html");
     expect(await tanstack(draft, "app-name")).toMatchSnapshot("tanstack app-name");
   });
+});
+
+describe("renderer contract", () => {
+  const hybrid: Draft = {
+    clients: ["astro", "tanstack-router"],
+    server: "hono",
+    db: "postgres",
+    auth: "better-auth",
+  };
+  const appIds = { astro: "astro", "tanstack-router": "tanstack-router", hono: "hono" } as const;
+
+  for (const kit of ["astro", "tanstack-router", "hono"] as const) {
+    test(`${kit} renderers follow the contract`, async () => {
+      const kitDir = join(packagesDir, kit);
+      const manifest = JSON.parse(
+        await readFile(join(kitDir, "kit.manifest.json"), "utf8"),
+      ) as { render: Record<string, string> };
+
+      for (const [dest, modulePath] of Object.entries(manifest.render)) {
+        expect(existsSync(join(kitDir, modulePath))).toBe(true);
+        const mod = (await import(pathToFileURL(join(kitDir, modulePath)).href)) as {
+          default: Renderer;
+        };
+        const input = makeInput(hybrid, await kitPackage(kit), appIds[kit]);
+        const first = await mod.default(input);
+        expect(first === null || typeof first === "string").toBe(true);
+
+        if (typeof first === "string") {
+          const second = await mod.default(input);
+          expect(second).toBe(first);
+        }
+
+        if (dest.endsWith("package.json") && typeof first === "string") {
+          expect(() => JSON.parse(first)).not.toThrow();
+        }
+
+        if (dest.endsWith(".env.example") && typeof first === "string") {
+          expect(first).not.toContain("https://");
+        }
+      }
+    });
+  }
 });
