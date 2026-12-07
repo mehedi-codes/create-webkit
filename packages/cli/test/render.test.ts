@@ -233,3 +233,57 @@ describe("hono renderers", () => {
     }
   });
 });
+
+describe("frontend renderers", () => {
+  const tanstack = (draft: Draft, file: string) => render("tanstack-router", file, draft, "tanstack-router");
+  const astro = (draft: Draft, file: string) => render("astro", file, draft, "astro");
+
+  test("env-example is null without a server", async () => {
+    expect(await tanstack({ clients: ["tanstack-router"], server: "none" }, "env-example")).toBeNull();
+    expect(await astro({ clients: ["astro"], server: "none" }, "env-example")).toBeNull();
+  });
+
+  test("env-example exposes the api url with a server", async () => {
+    expect(
+      await tanstack({ clients: ["tanstack-router"], server: "hono" }, "env-example"),
+    ).toBe('VITE_API_BASE="http://localhost:3000"\n');
+    expect(await astro({ clients: ["astro"], server: "hono" }, "env-example")).toBe(
+      'PUBLIC_API_URL="http://localhost:3000"\n',
+    );
+  });
+
+  test("package names differ between single and monorepo", async () => {
+    const single = JSON.parse((await tanstack({ clients: ["tanstack-router"], server: "none" }, "package-json")) as string);
+    const monorepo = JSON.parse((await tanstack({ clients: ["tanstack-router"], server: "hono" }, "package-json")) as string);
+    expect(single.name).toBe("my-app");
+    expect(monorepo.name).toBe("@my-app/private");
+
+    const astroSingle = JSON.parse((await astro({ clients: ["astro"], server: "none" }, "package-json")) as string);
+    const astroMonorepo = JSON.parse((await astro({ clients: ["astro"], server: "hono" }, "package-json")) as string);
+    expect(astroSingle.name).toBe("my-app");
+    expect(astroMonorepo.name).toBe("@my-app/public");
+  });
+
+  test("index-html carries the title without remote references", async () => {
+    const html = (await tanstack({ clients: ["tanstack-router"], server: "none" }, "index-html")) as string;
+    expect(html).toContain("<title>my-app</title>");
+    expect(html).not.toContain("https://");
+    expect(html).toContain('<html lang="en">');
+    expect(html).not.toContain('class=""');
+  });
+
+  test("app-name emits a quoted constant", async () => {
+    const source = (await tanstack({ clients: ["tanstack-router"], server: "none" }, "app-name")) as string;
+    expect(source).toBe('export const APP_NAME = "my-app";\n');
+  });
+
+  test("frontend snapshots", async () => {
+    const draft: Draft = { clients: ["astro", "tanstack-router"], server: "hono" };
+    expect(await tanstack(draft, "package-json")).toMatchSnapshot("tanstack package-json");
+    expect(await astro(draft, "package-json")).toMatchSnapshot("astro package-json");
+    expect(await tanstack(draft, "env-example")).toMatchSnapshot("tanstack env-example");
+    expect(await astro(draft, "env-example")).toMatchSnapshot("astro env-example");
+    expect(await tanstack(draft, "index-html")).toMatchSnapshot("tanstack index-html");
+    expect(await tanstack(draft, "app-name")).toMatchSnapshot("tanstack app-name");
+  });
+});

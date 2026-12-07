@@ -381,3 +381,101 @@ const EmailLayout = ({ children, preview }: EmailLayoutProps) => (
 export default EmailLayout;
 "
 `;
+
+exports[`frontend renderers frontend snapshots: tanstack package-json 1`] = `
+"{
+  "name": "@my-app/private",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -b",
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-router": "^1.170.18",
+    "@tanstack/router-plugin": "^1.168.23",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@rolldown/plugin-babel": "^0.2.3",
+    "@types/node": "^24.13.2",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.3",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "oxfmt": "^0.63.0",
+    "oxlint": "^1.71.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.1.1"
+  }
+}
+"
+`;
+
+exports[`frontend renderers frontend snapshots: astro package-json 1`] = `
+"{
+  "name": "@my-app/public",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "check": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro check",
+    "preview": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro preview"
+  },
+  "dependencies": {
+    "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "cross-env": "^10.1.0",
+    "typescript": "6"
+  }
+}
+"
+`;
+
+exports[`frontend renderers frontend snapshots: tanstack env-example 1`] = `
+"VITE_API_BASE="http://localhost:3000"
+"
+`;
+
+exports[`frontend renderers frontend snapshots: astro env-example 1`] = `
+"PUBLIC_API_URL="http://localhost:3000"
+"
+`;
+
+exports[`frontend renderers frontend snapshots: tanstack index-html 1`] = `
+"<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>my-app</title>
+</head>
+
+<body>
+    <div id="root"></div>
+    <script type="module" src="/src/app.tsx"></script>
+</body>
+
+</html>
+"
+`;
+
+exports[`frontend renderers frontend snapshots: tanstack app-name 1`] = `
+"export const APP_NAME = "my-app";
+"
+`;
