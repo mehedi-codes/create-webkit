@@ -1,0 +1,51 @@
+{
+  "id": "hono",
+  "kind": "server",
+  "files": [
+    { "path": "src/index.ts" },
+    { "path": "src/utils/app-error.ts" },
+    { "path": "src/utils/create-hono.ts" },
+    { "path": "src/utils/factory.ts" },
+    { "path": "src/utils/openapi-responses.ts" },
+    { "path": "src/utils/response.ts" },
+    { "path": "src/utils/validation.ts" },
+    { "path": "src/utils/verify-request.ts" },
+    { "path": "src/middlewares/favicon.ts" },
+    { "path": "src/middlewares/not-found.ts" },
+    { "path": "src/middlewares/on-error.ts" },
+    { "path": "src/middlewares/pino-logger.ts" },
+    { "path": "src/views/docs-page.ts" },
+    { "path": "tsconfig.json" },
+    { "path": "biome.jsonc" },
+    { "path": "src/config/auth.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/config/db.ts", "when": { "db": "postgres" } },
+    { "path": "src/middlewares/set-db.ts", "when": { "db": "postgres" } },
+    { "path": "src/middlewares/verify-auth.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/modules/auth/**", "when": { "auth": "better-auth" } },
+    { "path": "src/modules/example/example.api.ts", "when": { "auth": "better-auth" } },
+    {
+      "path": "src/modules/example/example.api.minimal.ts",
+      "when": { "auth": "none" },
+      "output": "src/modules/example/example.api.ts"
+    },
+    { "path": "src/modules/example/*.schema.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/modules/example/*.validator.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/modules/example/*.service.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/utils/better-auth/**", "when": { "auth": "better-auth" } },
+    { "path": "src/utils/seed-db.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/utils/mailer.ts", "when": { "auth": "better-auth" } },
+    { "path": "src/emails/**", "when": { "auth": "better-auth" } },
+    { "path": "drizzle.config.ts", "when": { "db": "postgres" } },
+    { "path": "drizzle/**", "when": { "db": "postgres" } }
+  ],
+  "render": {
+    "package.json": "./render/package-json.ts",
+    ".env.example": "./render/env-example.ts",
+    "src/config/env.ts": "./render/env.ts",
+    "src/utils/create-app.ts": "./render/create-app.ts",
+    "src/routes/index.ts": "./render/routes-index.ts",
+    "src/types/index.ts": "./render/types-index.ts",
+    "src/views/landing-page.ts": "./render/landing-page.ts",
+    "src/emails/layout.tsx": "./render/email-layout.ts"
+  }
+}

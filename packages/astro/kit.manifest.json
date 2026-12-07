@@ -1,0 +1,14 @@
+{
+  "id": "astro",
+  "kind": "client",
+  "files": [
+    { "path": "astro.config.mjs" },
+    { "path": "tsconfig.json" },
+    { "path": "public/**" },
+    { "path": "src/**" }
+  ],
+  "render": {
+    "package.json": "./render/package-json.ts",
+    ".env.example": "./render/env-example.ts"
+  }
+}

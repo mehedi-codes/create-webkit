@@ -1,0 +1,20 @@
+{
+  "id": "tanstack-router",
+  "kind": "client",
+  "files": [
+    { "path": "vite.config.ts" },
+    { "path": "tsconfig.json" },
+    { "path": "tsconfig.app.json" },
+    { "path": "tsconfig.node.json" },
+    { "path": ".oxlintrc.json" },
+    { "path": ".oxfmtrc.json" },
+    { "path": "public/**" },
+    { "path": "src/**" }
+  ],
+  "render": {
+    "package.json": "./render/package-json.ts",
+    ".env.example": "./render/env-example.ts",
+    "index.html": "./render/index-html.ts",
+    "src/config/app.ts": "./render/app-name.ts"
+  }
+}
