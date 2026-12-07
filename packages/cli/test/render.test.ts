@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import {
   basePackageJson,
   escapeHtml,
@@ -7,6 +9,29 @@ import {
   stableJson,
 } from "../src/render/package-json.js";
 import { makeInput } from "./helpers.js";
+import type { Draft } from "../src/resolve.js";
+import type { PackageJson, Renderer } from "../src/types.js";
+
+const packagesDir = resolve(import.meta.dir, "..", "..");
+
+const kitPackage = async (kit: string) =>
+  JSON.parse(await readFile(join(packagesDir, kit, "package.json"), "utf8")) as PackageJson;
+
+const render = async (
+  kit: string,
+  file: string,
+  draft: Draft,
+  id?: "astro" | "tanstack-router" | "hono",
+) => {
+  const mod = (await import(`../../${kit}/render/${file}.ts`)) as { default: Renderer };
+  return mod.default(makeInput(draft, await kitPackage(kit), id));
+};
+
+const full: Draft = { clients: [], server: "hono", db: "postgres", auth: "better-auth" };
+const dbOnly: Draft = { clients: [], server: "hono", db: "postgres", auth: "none" };
+const bare: Draft = { clients: [], server: "hono", db: "none", auth: "none" };
+const nodeRuntime: Draft = { ...full, runtime: "node" };
+
 
 const pkg = {
   name: "source-kit",
@@ -56,5 +81,155 @@ describe("pick helpers", () => {
 
   test("escapeHtml escapes all five characters", () => {
     expect(escapeHtml(`&<>"'`)).toBe("&amp;&lt;&gt;&quot;&#39;");
+  });
+});
+
+describe("hono renderers", () => {
+  const json = async (draft: Draft, file = "package-json") =>
+    JSON.parse((await render("hono", file, draft)) as string) as {
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+      scripts: Record<string, string>;
+      name: string;
+    };
+
+  test("full api package.json includes auth, db, and their scripts", async () => {
+    const pkg = await json(full);
+    expect(pkg.name).toBe("my-app");
+    expect(pkg.dependencies["better-auth"]).toBeDefined();
+    expect(pkg.dependencies.pg).toBeDefined();
+    expect(pkg.dependencies["drizzle-orm"]).toBeDefined();
+    expect(pkg.devDependencies["drizzle-kit"]).toBeDefined();
+    expect(pkg.devDependencies["@types/react"]).toBeDefined();
+    expect(pkg.scripts["db:push"]).toBeDefined();
+    expect(pkg.scripts["db:auth"]).toBeDefined();
+    expect(pkg.scripts["email:dev"]).toBeDefined();
+    expect(pkg.scripts.dev).toContain("bun run --watch");
+  });
+
+  test("node runtime uses tsx", async () => {
+    const pkg = await json(nodeRuntime);
+    expect(pkg.devDependencies.tsx).toBeDefined();
+    expect(pkg.scripts.dev).toContain("--import tsx");
+  });
+
+  test("db-only package.json has no auth", async () => {
+    const pkg = await json(dbOnly);
+    expect(pkg.dependencies.pg).toBeDefined();
+    expect(pkg.dependencies["better-auth"]).toBeUndefined();
+    expect(pkg.scripts["db:push"]).toBeDefined();
+    expect(pkg.scripts["email:dev"]).toBeUndefined();
+  });
+
+  test("bare package.json has no auth or db", async () => {
+    const pkg = await json(bare);
+    expect(pkg.dependencies.hono).toBeDefined();
+    expect(pkg.dependencies.zod).toBeDefined();
+    expect(pkg.dependencies.pg).toBeUndefined();
+    expect(pkg.dependencies["better-auth"]).toBeUndefined();
+    expect(pkg.devDependencies["drizzle-kit"]).toBeUndefined();
+    expect(pkg.scripts["db:push"]).toBeUndefined();
+    expect(pkg.scripts["email:dev"]).toBeUndefined();
+  });
+
+  test("never ships removed packages", async () => {
+    const raw = (await render("hono", "package-json", full)) as string;
+    expect(raw).not.toContain("@neondatabase/serverless");
+    expect(raw).not.toContain("nodemailer");
+    expect(raw).not.toContain("@scalar/hono-api-reference");
+  });
+
+  test("env-example renders local values only", async () => {
+    const env = (await render("hono", "env-example", full)) as string;
+    expect(env).toContain('APP_NAME="my-app"');
+    expect(env).toContain("postgresql://postgres:postgres@localhost:5432/my-app");
+    expect(env).toContain("BETTER_AUTH_SECRET");
+    expect(env).not.toContain("GOOGLE");
+    expect(env).not.toContain("neon");
+    expect(env).not.toContain("https://");
+  });
+
+  test("env-example omits auth when unselected", async () => {
+    const env = (await render("hono", "env-example", dbOnly)) as string;
+    expect(env).toContain("DATABASE_URL");
+    expect(env).not.toContain("BETTER_AUTH");
+  });
+
+  test("env-example omits db and auth when unselected", async () => {
+    const env = (await render("hono", "env-example", bare)) as string;
+    expect(env).not.toContain("DATABASE_URL");
+    expect(env).not.toContain("BETTER_AUTH");
+  });
+
+  test("env-example strips quotes from the project name", async () => {
+    const env = (await render("hono", "env-example", { ...bare, name: 'my"app' })) as string;
+    expect(env).toContain('APP_NAME="myapp"');
+  });
+
+  test("routes-index without auth has no auth wiring", async () => {
+    const routes = (await render("hono", "routes-index", bare)) as string;
+    expect(routes).not.toContain("auth.handler");
+    expect(routes).not.toContain("authSpec");
+    expect(routes).toContain("/api/v1/docs");
+    expect(routes).toContain("my-app API");
+  });
+
+  test("routes-index with auth merges the auth spec", async () => {
+    const routes = (await render("hono", "routes-index", full)) as string;
+    expect(routes).toContain("auth.handler");
+    expect(routes).toContain("authSpec");
+  });
+
+  test("types-index without auth or db has no bindings", async () => {
+    const types = (await render("hono", "types-index", bare)) as string;
+    expect(types).not.toContain("BetterAuth");
+    expect(types).not.toContain("db:");
+  });
+
+  test("types-index adds db and auth bindings", async () => {
+    const types = (await render("hono", "types-index", full)) as string;
+    expect(types).toContain("NodePgDatabase");
+    expect(types).toContain("BetterAuth");
+  });
+
+  test("create-app without db has no setDb", async () => {
+    const app = (await render("hono", "create-app", bare)) as string;
+    expect(app).not.toContain("setDb");
+  });
+
+  test("create-app with db mounts setDb", async () => {
+    const app = (await render("hono", "create-app", dbOnly)) as string;
+    expect(app).toContain('app.use("*", setDb());');
+  });
+
+  test("email-layout has no remote links", async () => {
+    const layout = (await render("hono", "email-layout", full)) as string;
+    expect(layout).not.toContain("https://");
+    expect(layout).toContain('{"my-app"}');
+  });
+
+  test("the minimal example route has no auth or service imports", async () => {
+    const source = await readFile(
+      join(packagesDir, "hono", "src", "modules", "example", "example.api.minimal.ts"),
+      "utf8",
+    );
+    expect(source).not.toContain("verifyAuth");
+    expect(source).not.toContain("postServices");
+    expect(source).not.toContain("example.service");
+  });
+
+  test("hono snapshots", async () => {
+    for (const file of [
+      "package-json",
+      "env-example",
+      "env",
+      "create-app",
+      "routes-index",
+      "types-index",
+      "landing-page",
+      "email-layout",
+    ]) {
+      expect(await render("hono", file, full)).toMatchSnapshot(file);
+    }
   });
 });
