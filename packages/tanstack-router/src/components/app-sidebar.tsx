@@ -1,6 +1,7 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/button";
 import { Link, useLocation } from "@tanstack/react-router";
+import { APP_NAME } from "@/config/app";
 
 export const AppSidebar = () => {
   const auth = useAuth();
@@ -8,7 +9,7 @@ export const AppSidebar = () => {
   return (
     <aside className="flex w-60 flex-col pr-2">
       <div className="flex h-10 items-center justify-center mb-2 rounded-xl bg-white">
-        <span className="font-semibold tracking-tight text-black">Private Web Kit</span>
+        <span className="font-semibold tracking-tight text-black">{APP_NAME}</span>
       </div>
       <nav className="flex-1 gap-y-0.5" >
         <Link to="/" className={`h-10 border border-gray-300 text-center flex items-center justify-center rounded-xl text-black ${location.pathname === '/' ? 'bg-gray-300' : 'bg-transparent'}`}>
