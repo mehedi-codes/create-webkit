@@ -2248,6 +2248,10 @@ Import every renderer from its manifest path and call it with a fixed context an
 
 ## Task 6.1 — Root package.json and gitignore
 
+**Spike S3 result:** `bun run --filter '*' dev` starts both packages concurrently on
+Bun 1.4.5 (verified with two `apps/*` packages that log then sleep), so the `none`
+task runner keeps the plain filter script and no `scripts/dev.ts` is generated.
+
 **Files:**
 - `packages/cli/src/root.ts`
 - `test/compose.test.ts`
@@ -2288,6 +2292,14 @@ generated/
 **Commit:** `feat(cli): render root package and gitignore`
 
 ## Task 6.2 — Turborepo and Vite+ configs (spike S1)
+
+**Spike S1 result (vite-plus 1.9.0):** `vp run <task>` only selects the current
+package; workspace tasks need `vp run -r <task>`. No root `vite.config.ts` is
+required, and no telemetry/analytics/remote-reporting code exists in the package
+(the only `fetch` calls are npm-registry helpers; task caching is local under
+`node_modules/.vite/task-cache`). Remote cache is opt-in via `--remote-cache`.
+So the root scripts are `vp run -r dev` and `vp run -r build`, no telemetry env
+var is needed, and Vite+ stays in the option catalog.
 
 **Files:**
 - `packages/cli/src/root.ts`
