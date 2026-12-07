@@ -1,4 +1,6 @@
 import { defineCommand } from "citty";
+import pc from "picocolors";
+import { isWebkitError } from "./errors.js";
 
 export const main = defineCommand({
   meta: { name: "webkit", description: "Local project generator for the webkit kits" },
@@ -10,7 +12,16 @@ export const main = defineCommand({
         preset: { type: "string" },
       },
       run({ args }) {
-        console.log("create stub", args);
+        try {
+          console.log("create stub", args);
+        } catch (error) {
+          if (isWebkitError(error)) {
+            console.error(pc.red(error.message));
+            process.exitCode = error.code === "abort" ? 1 : 1;
+            return;
+          }
+          throw error;
+        }
       },
     }),
   },
