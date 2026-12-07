@@ -1,12 +1,12 @@
 import { and, count, eq } from "drizzle-orm";
-import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { posts } from "./example.schema.js";
 import type { InsertPost, SelectPost, UpdatePost } from "./example.validator.js";
 
 // [EXAMPLE] Replace with your own business logic.
 // Convention: services receive `db` and `userId` explicitly — no hidden imports.
 
-export const postServices = (db: NeonHttpDatabase, userId: string) => ({
+export const postServices = (db: NodePgDatabase, userId: string) => ({
   create: async (post: InsertPost) => {
     const [created] = await db
       .insert(posts)
