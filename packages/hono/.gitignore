@@ -31,3 +31,6 @@ lerna-debug.log*
 dist/
 
 ts-api-kit/
+
+# local email transport
+.emails/
