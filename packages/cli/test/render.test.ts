@@ -211,6 +211,10 @@ describe("hono renderers", () => {
     expect(layout).toContain('{"my-app"}');
   });
 
+  test("email-layout is null without auth", async () => {
+    expect(await render("hono", "email-layout", bare)).toBeNull();
+  });
+
   test("the minimal example route has no auth or service imports", async () => {
     const source = await readFile(
       join(packagesDir, "hono", "src", "modules", "example", "example.api.minimal.ts"),

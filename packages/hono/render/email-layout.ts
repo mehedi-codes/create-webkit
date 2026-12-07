@@ -1,6 +1,7 @@
 import type { Renderer } from "../../cli/src/types.js";
 
 const renderer: Renderer = (input) => {
+  if (input.ctx.auth !== "better-auth") return null;
   const name = `{${JSON.stringify(input.ctx.projectName)}}`;
 
   return `import type { ReactNode } from "react";

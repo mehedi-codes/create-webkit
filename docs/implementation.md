@@ -2165,7 +2165,8 @@ Copy the current HTML, replace the title with `input.helpers.escapeHtml(ctx.proj
 
 ### `email-layout.ts`
 
-Same as the source layout, but:
+Return `null` when `auth=none` so the file never appears in an auth-free project.
+Otherwise same as the source layout, but:
 - Heading text is a JSX string expression: `{${JSON.stringify(ctx.projectName)}}` (the renderer emits the quoted expression, so quotes in the name cannot break the TSX).
 - Footer is plain text with the same expression.
 - No external link.
