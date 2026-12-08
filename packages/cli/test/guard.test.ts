@@ -100,4 +100,27 @@ describe("scanProject", () => {
 
     expect(result).toEqual({ ok: true, violations: [] });
   });
+
+  test("ignores node_modules nested in a workspace app", async () => {
+    const dir = await temp();
+    await mkdir(join(dir, "apps/api/node_modules/dep"), { recursive: true });
+    await writeFile(
+      join(dir, "apps/api/node_modules/dep/index.ts"),
+      "fetch('https://registry.npmjs.org/pkg');",
+    );
+
+    const result = await scanProject(dir);
+
+    expect(result).toEqual({ ok: true, violations: [] });
+  });
+
+  test("ignores build output nested in a workspace app", async () => {
+    const dir = await temp();
+    await mkdir(join(dir, "apps/public/dist"), { recursive: true });
+    await writeFile(join(dir, "apps/public/dist/index.html"), '<a href="https://example.com">x</a>');
+
+    const result = await scanProject(dir);
+
+    expect(result).toEqual({ ok: true, violations: [] });
+  });
 });

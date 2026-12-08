@@ -5,15 +5,15 @@ import { glob } from "tinyglobby";
 export type GuardResult = { ok: boolean; violations: string[] };
 
 const IGNORE = [
-  "node_modules/**",
-  ".git/**",
-  "bun.lock",
-  "bun.lockb",
-  "dist/**",
-  ".astro/**",
-  ".output/**",
-  "generated/**",
-  ".emails/**",
+  "**/node_modules/**",
+  "**/.git/**",
+  "**/bun.lock",
+  "**/bun.lockb",
+  "**/dist/**",
+  "**/.astro/**",
+  "**/.output/**",
+  "**/generated/**",
+  "**/.emails/**",
 ];
 
 const BINARY = /\.(png|jpe?g|gif|webp|ico|woff2?|ttf|otf|pdf)$/i;
