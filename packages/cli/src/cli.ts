@@ -27,7 +27,7 @@ import { findOption, CLIENTS, SERVERS, RUNTIMES, LANGUAGES, APIS, DATABASES, AUT
 const webkitRoot = resolve(realpathSync(dirname(fileURLToPath(import.meta.url))), "..", "..");
 
 export const main = defineCommand({
-  meta: { name: "webkit", description: "Local project generator for the webkit kits" },
+  meta: { name: "create-webkit", description: "Local project generator for the create-webkit kits" },
   subCommands: {
     create: defineCommand({
       meta: { name: "create", description: "Create a project from the webkit kits" },

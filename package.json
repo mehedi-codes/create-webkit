@@ -1,8 +1,12 @@
 {
-  "name": "webkit-monorepo",
-  "private": true,
+  "name": "create-webkit",
+  "version": "0.0.0",
+  "private": false,
   "type": "module",
   "workspaces": ["packages/*"],
+  "bin": {
+    "create-webkit": "./packages/cli/src/index.ts"
+  },
   "scripts": {
     "test": "cd packages/cli && bun test",
     "typecheck": "tsc -p tsconfig.json",

@@ -1,11 +1,8 @@
 {
-  "name": "webkit",
+  "name": "@create-webkit/cli",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "bin": {
-    "webkit": "./src/index.ts"
-  },
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit"
