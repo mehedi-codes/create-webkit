@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["packages/cli/src", "packages/cli/test", "packages/*/render"]
+  "include": ["packages/cli/src", "packages/cli/test", "packages/*/render", "scripts"]
 }
