@@ -6,6 +6,15 @@
 **Executor:** an engineer who has not seen this conversation. Every decision that cannot be inferred from the code is written here.
 **Platform:** Windows, PowerShell 7 (`pwsh`), Bun 1.4.5, Node 20+.
 
+> **Note (2026-12-08):** The generation internals were restructured after this plan was executed.
+> The `packages/*` kits, `kit.manifest.json` rule engine, and `packages/*/render/` modules are
+> gone. Generation now uses `@webkit/types` + `@webkit/template-generator` with templates under
+> `packages/template-generator/templates/`, `generate()` (memfs VFS) and `writeTree()`. See
+> `docs/superpowers/specs/2026-12-08-template-generator-bts-engine-design.md`. The task list below
+> is historical; the non-negotiable rules, option model, layout rules, and Appendix C verify
+> matrix still apply. Use `apps/cli/test/generator.test.ts` where this plan says
+> `manifest.test.ts`.
+
 ---
 
 ## 0. Non-negotiable rules
@@ -96,18 +105,18 @@ webkit/
 
 ## 2. Milestones
 
-| Milestone | Outcome | Exit check |
-| --- | --- | --- |
-| M0 | Monorepo + CLI skeleton linked | `webkit --help` runs from another directory |
-| M1 | Existing kits are local-only and runnable | each kit typechecks/builds; no remote surface remains |
-| M2 | `astro` exists | `bun run check` + `bun run build` pass |
-| M3 | Option model + rules | `bun test` green for options/resolve |
-| M4 | Manifests + file selection | coverage test green for all three kits |
-| M5 | Renderers | snapshot tests green; feature removal asserted |
-| M6 | Root renderers + composition | `planProject` produces correct trees for five presets |
-| M7 | CLI UX + create pipeline | spawn tests green; dry-run writes nothing |
-| M8 | Guard + verify matrix | 10/10 cases build locally |
-| M9 | Local workflow | `bun link` + `webkit create` works end to end |
+| Milestone | Outcome                                   | Exit check                                            |
+| --------- | ----------------------------------------- | ----------------------------------------------------- |
+| M0        | Monorepo + CLI skeleton linked            | `webkit --help` runs from another directory           |
+| M1        | Existing kits are local-only and runnable | each kit typechecks/builds; no remote surface remains |
+| M2        | `astro` exists                            | `bun run check` + `bun run build` pass                |
+| M3        | Option model + rules                      | `bun test` green for options/resolve                  |
+| M4        | Manifests + file selection                | coverage test green for all three kits                |
+| M5        | Renderers                                 | snapshot tests green; feature removal asserted        |
+| M6        | Root renderers + composition              | `planProject` produces correct trees for five presets |
+| M7        | CLI UX + create pipeline                  | spawn tests green; dry-run writes nothing             |
+| M8        | Guard + verify matrix                     | 10/10 cases build locally                             |
+| M9        | Local workflow                            | `bun link` + `webkit create` works end to end         |
 
 ---
 
@@ -118,6 +127,7 @@ webkit/
 **Why:** the CLI reads templates from `packages/*`; the kits must live there before anything else.
 
 **Files:**
+
 - `webkit/package.json`
 - `webkit/.gitignore`
 - `webkit/packages/tanstack-router/**`
@@ -142,11 +152,11 @@ Write `webkit/package.json`:
   "type": "module",
   "workspaces": ["packages/*"],
   "scripts": {
-    "test": "cd packages/cli && bun test",
+    "test": "cd apps/cli && bun test",
     "typecheck": "tsc -p tsconfig.json",
     "verify": "bun scripts/verify.ts",
-    "link": "cd packages/cli && bun link",
-    "webkit": "bun packages/cli/src/index.ts"
+    "link": "cd apps/cli && bun link",
+    "webkit": "bun apps/cli/src/index.ts"
   }
 }
 ```
@@ -164,7 +174,7 @@ Write `webkit/tsconfig.json` so the CLI and every kit renderer are typechecked t
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["packages/cli/src", "packages/cli/test", "packages/*/render"]
+  "include": ["apps/cli/src", "apps/cli/test", "packages/*/render"]
 }
 ```
 
@@ -198,10 +208,11 @@ Test-Path packages\hono\package.json
 ## Task 0.2 — CLI package skeleton
 
 **Files:**
-- `packages/cli/package.json`
-- `packages/cli/tsconfig.json`
-- `packages/cli/src/index.ts`
-- `packages/cli/src/cli.ts`
+
+- `apps/cli/package.json`
+- `apps/cli/tsconfig.json`
+- `apps/cli/src/index.ts`
+- `apps/cli/src/cli.ts`
 
 **Steps:**
 
@@ -214,7 +225,7 @@ bun add -d typescript @types/bun
 
 Do not accept `bun init` prompts that create a `src/index.ts` with unrelated content; overwrite it.
 
-`packages/cli/package.json` must contain:
+`apps/cli/package.json` must contain:
 
 ```json
 {
@@ -232,7 +243,7 @@ Do not accept `bun init` prompts that create a `src/index.ts` with unrelated con
 
 Keep the dependency versions `bun add` wrote.
 
-`packages/cli/tsconfig.json`:
+`apps/cli/tsconfig.json`:
 
 ```json
 {
@@ -249,11 +260,12 @@ Keep the dependency versions `bun add` wrote.
 }
 ```
 
-`packages/cli/src/index.ts`:
+`apps/cli/src/index.ts`:
 
 ```ts
 #!/usr/bin/env bun
 import { runMain } from "citty";
+
 import { main } from "./cli.js";
 
 if (import.meta.main) {
@@ -261,7 +273,7 @@ if (import.meta.main) {
 }
 ```
 
-`packages/cli/src/cli.ts` (stub for now):
+`apps/cli/src/cli.ts` (stub for now):
 
 ```ts
 import { defineCommand } from "citty";
@@ -287,8 +299,8 @@ export const main = defineCommand({
 
 ```pwsh
 cd E:\dev\typescript\webkit
-bun packages/cli/src/index.ts --help
-bun packages/cli/src/index.ts create demo --preset site
+bun apps/cli/src/index.ts --help
+bun apps/cli/src/index.ts create demo --preset site
 ```
 
 **Commit:** `chore(cli): add installable webkit skeleton`
@@ -309,7 +321,7 @@ webkit create demo --preset site
 
 Expected: help and the stub message run from outside the repo.
 
-If `webkit` is not found: inspect `bun pm bin -g` and the generated shim. If the shim cannot execute a `.ts` bin on Windows, add `packages/cli/bin/webkit.js`:
+If `webkit` is not found: inspect `bun pm bin -g` and the generated shim. If the shim cannot execute a `.ts` bin on Windows, add `apps/cli/bin/webkit.js`:
 
 ```js
 #!/usr/bin/env bun
@@ -322,10 +334,10 @@ If templates resolve to the wrong directory, compute the repo root with `realpat
 
 ```ts
 import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const cliDir = dirname(fileURLToPath(import.meta.url));       // packages/cli/src
+const cliDir = dirname(fileURLToPath(import.meta.url)); // apps/cli/src
 export const packagesDir = resolve(realpathSync(cliDir), "../.."); // packages
 ```
 
@@ -338,6 +350,7 @@ export const packagesDir = resolve(realpathSync(cliDir), "../.."); // packages
 ## Task 1.1 — Remove Google Fonts from `tanstack-router`
 
 **Files:**
+
 - `packages/tanstack-router/index.html`
 - `packages/tanstack-router/src/app.css`
 - add `packages/tanstack-router/public/favicon.svg`
@@ -351,9 +364,12 @@ export const packagesDir = resolve(realpathSync(cliDir), "../.."); // packages
 1. In `index.html`, delete these three lines:
 
 ```html
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
+  rel="stylesheet"
+/>
 ```
 
 2. In `src/app.css`, replace:
@@ -365,8 +381,9 @@ font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
 with:
 
 ```css
-font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-  "Helvetica Neue", Arial, sans-serif;
+font-family:
+  ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+  Arial, sans-serif;
 ```
 
 3. `index.html` references `/favicon.svg` but `public/` is empty. Add `public/favicon.svg`:
@@ -389,7 +406,7 @@ export const APP_NAME = "Private Web Kit";
 ```tsx
 import { APP_NAME } from "@/config/app";
 // ...
-<span className="font-semibold tracking-tight text-black">{APP_NAME}</span>
+<span className="font-semibold tracking-tight text-black">{APP_NAME}</span>;
 ```
 
 6. Delete `opencode.json` and `netlify.toml`. They point at remote services and are not part of a local kit.
@@ -410,6 +427,7 @@ Expected: build passes; the search returns nothing (or only unrelated text).
 ## Task 1.2 — Replace Neon with local Postgres in `hono`
 
 **Files:**
+
 - `packages/hono/package.json`
 - `packages/hono/src/config/db.ts`
 - `packages/hono/src/types/index.ts`
@@ -430,6 +448,7 @@ bun add -d @types/pg
 ```ts
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+
 import { env } from "./env.js";
 
 export const pool = new Pool({ connectionString: env.DATABASE_URL });
@@ -474,6 +493,7 @@ Expected: typecheck/build pass; no Neon references.
 ## Task 1.3 — Replace Google SMTP with a local file transport
 
 **Files:**
+
 - add `packages/hono/src/utils/mailer.ts`
 - replace `packages/hono/src/utils/transporter.ts` (delete it)
 - `packages/hono/src/utils/better-auth/email.ts`
@@ -520,6 +540,7 @@ export const deliverEmail = async ({ from, to, subject, html, text }: Email) => 
 ```
 
 In `src/utils/better-auth/email.ts`:
+
 - Remove the `transporter` import and add `import { env } from "@/config/env.js";` plus `import { deliverEmail } from "../mailer.js";`.
 - Replace every `transporter.sendMail({...})` (both `void` and `await` forms) with `await deliverEmail({...})`.
 - Drop `from: "Typescript API Kit"` from each call and pass `from: env.APP_NAME` instead.
@@ -554,6 +575,7 @@ Expected: a file in `.emails/`; no SMTP output.
 ## Task 1.4 — Replace the Scalar CDN docs page with a local page
 
 **Files:**
+
 - add `packages/hono/src/views/docs-page.ts`
 - `packages/hono/src/routes/index.ts`
 - `packages/hono/package.json`
@@ -620,6 +642,7 @@ export const docsPage = `<!doctype html>
 ```
 
 `src/routes/index.ts`:
+
 - remove `import { Scalar } from "@scalar/hono-api-reference";`
 - import `{ docsPage } from "@/views/docs-page.js";`
 - replace the Scalar route with:
@@ -646,6 +669,7 @@ Expected: no matches.
 ## Task 1.5 — Add `CORS_ORIGINS` and `APP_URL`, remove deploy files
 
 **Files:**
+
 - `packages/hono/src/config/env.ts`
 - `packages/hono/src/utils/create-app.ts`
 - `packages/hono/.env.example`
@@ -709,6 +733,7 @@ Expected: only `http://localhost` values remain. (The SVG namespace in `favicon.
 ## Task 1.6 — Fix email template links and preview props
 
 **Files:**
+
 - `packages/hono/src/emails/layout.tsx`
 - `packages/hono/src/emails/reset-password.tsx`
 - `packages/hono/src/emails/verify-email.tsx`
@@ -754,6 +779,7 @@ Expected: only `http://localhost` matches.
 **Why:** when `auth=none`, the full CRUD route imports `verifyAuth`, `postServices`, and the DB schema, all of which are absent. A second real route file keeps the generated source typechecked and avoids embedding the CRUD body in a renderer.
 
 **Files:**
+
 - add `packages/hono/src/modules/example/example.api.minimal.ts`
 
 ```ts
@@ -778,9 +804,10 @@ bun run type-check
 
 ## Task 1.8 — Purge every remaining remote pointer from the kit sources
 
-**Why:** the guard only inspects *generated* output, but the user rule is broader — nothing in the pipeline may point off-machine. This task removes the stragglers so the source kits themselves are clean.
+**Why:** the guard only inspects _generated_ output, but the user rule is broader — nothing in the pipeline may point off-machine. This task removes the stragglers so the source kits themselves are clean.
 
 **Files:**
+
 - delete `packages/tanstack-router/README.md`
 - delete `packages/hono/README.md`
 - delete `packages/tanstack-router/opencode.json` (already deleted in Task 1.1; assert gone)
@@ -817,6 +844,7 @@ Do **not** run `bun create astro` — that downloads a template. Create the file
 ## Task 2.1 — Scaffold the Astro package
 
 **Files:**
+
 - `packages/astro/package.json`
 - `packages/astro/astro.config.mjs`
 - `packages/astro/tsconfig.json`
@@ -918,34 +946,61 @@ dist/
   }
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+  font-family:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   line-height: 1.6;
 }
 
-a { color: var(--accent); }
+a {
+  color: var(--accent);
+}
 
-header, main, footer {
+header,
+main,
+footer {
   max-width: 48rem;
   margin: 0 auto;
   padding: 0 1.25rem;
 }
 
-header { padding-top: 1.5rem; }
+header {
+  padding-top: 1.5rem;
+}
 
-nav { display: flex; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+nav {
+  display: flex;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 1rem;
+}
 
-main { padding-top: 2rem; padding-bottom: 3rem; }
+main {
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+}
 
-footer { border-top: 1px solid var(--border); padding-top: 1rem; padding-bottom: 2rem; color: var(--muted); font-size: 0.875rem; }
+footer {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+  padding-bottom: 2rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 
-code { background: var(--border); padding: 0.1rem 0.3rem; border-radius: 0.25rem; }
+code {
+  background: var(--border);
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem;
+}
 ```
 
 `src/layouts/BaseLayout.astro`:
@@ -1004,6 +1059,7 @@ bun run build
 ## Task 2.2 — Add pages
 
 **Files:**
+
 - `src/pages/index.astro`
 - `src/pages/about.astro`
 
@@ -1046,6 +1102,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ## Task 2.3 — Add the local blog collection
 
 **Files:**
+
 - `src/content.config.ts`
 - `src/content/blog/hello-world.md`
 - `src/pages/blog/index.astro`
@@ -1054,8 +1111,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 `src/content.config.ts`:
 
 ```ts
-import { defineCollection, z } from "astro:content";
 import { glob } from "astro/loaders";
+import { defineCollection, z } from "astro:content";
 
 const blog = defineCollection({
   loader: glob({ pattern: "**/*.md", base: "./src/content/blog" }),
@@ -1158,8 +1215,9 @@ Expected: check and build pass; only the SVG namespace (and no other remote URL)
 ## Task 3.1 — Types and errors
 
 **Files:**
-- `packages/cli/src/types.ts`
-- `packages/cli/src/errors.ts`
+
+- `apps/cli/src/types.ts`
+- `apps/cli/src/errors.ts`
 
 `types.ts`:
 
@@ -1273,8 +1331,7 @@ export class WebkitError extends Error {
   }
 }
 
-export const isWebkitError = (error: unknown): error is WebkitError =>
-  error instanceof WebkitError;
+export const isWebkitError = (error: unknown): error is WebkitError => error instanceof WebkitError;
 ```
 
 **Commit:** `feat(cli): add option and manifest types`
@@ -1282,8 +1339,9 @@ export const isWebkitError = (error: unknown): error is WebkitError =>
 ## Task 3.2 — Option catalog and presets
 
 **Files:**
-- `packages/cli/src/options.ts`
-- `packages/cli/src/presets.ts`
+
+- `apps/cli/src/options.ts`
+- `apps/cli/src/presets.ts`
 
 `options.ts` exports option lists. Enabled and coming-soon values are both visible; hidden values are absent. Keep the labels exactly as the spec.
 
@@ -1399,7 +1457,8 @@ export const isPresetName = (value: string): value is PresetName => value in PRE
 ## Task 3.3 — Slug and name handling
 
 **Files:**
-- `packages/cli/src/slug.ts`
+
+- `apps/cli/src/slug.ts`
 - `test/slug.test.ts`
 
 ```ts
@@ -1430,6 +1489,7 @@ export const assertSlug = (slug: string) => {
 ```
 
 Tests:
+
 - `"My App"` → `"my-app"`.
 - `"my_app"` → `"my_app"` (underscore allowed).
 - `"../evil"` → throws "must not contain a path".
@@ -1442,7 +1502,8 @@ Tests:
 ## Task 3.4 — Resolve rules
 
 **Files:**
-- `packages/cli/src/resolve.ts`
+
+- `apps/cli/src/resolve.ts`
 - `test/resolve.test.ts`
 
 Define a `Draft` where every dimension is optional, then `finalize`:
@@ -1603,12 +1664,11 @@ export function buildContext(selection: Selection): RenderContext {
   const publicApp = apps.find((app) => app.id === "astro");
   const apiApp = apps.find((app) => app.id === "hono");
 
-  const appUrl =
-    privateApp
-      ? `http://localhost:${privateApp.port}`
-      : publicApp
-        ? `http://localhost:${publicApp.port}`
-        : `http://localhost:3000`;
+  const appUrl = privateApp
+    ? `http://localhost:${privateApp.port}`
+    : publicApp
+      ? `http://localhost:${publicApp.port}`
+      : `http://localhost:3000`;
 
   const origins = [
     ...(publicApp ? [`http://localhost:${publicApp.port}`] : []),
@@ -1629,35 +1689,36 @@ export function buildContext(selection: Selection): RenderContext {
 
 **Tests (`test/resolve.test.ts`):**
 
-| Input | Expect |
-| --- | --- |
-| no clients, server `none` | throws `Pick at least one client or a server.` |
-| clients `astro`, server `none` | single, db/auth none |
-| clients `[]`, server `hono`, db `postgres` | single, db postgres, auth none |
-| clients `[]`, server `hono`, auth `better-auth`, db `none` | db forced postgres, notice |
-| clients `astro`, server `none`, db `postgres`, auth `better-auth` | db/auth forced none, notices |
-| clients `astro`, server `hono` | monorepo |
-| clients `astro` + `tanstack-router`, server `none` | monorepo |
-| `language: "javascript"` | selection.language `typescript`, warning exact text |
-| `monorepoTool: "turborepo"` with single | forced none |
-| `runtime` omitted | bun |
-| `--preset api` | clients `[]`, server hono, db postgres, auth better-auth |
-| explicit `clients` overrides preset | flag wins |
-| `My App` | slug `my-app` |
-| `../evil` | throws path error |
-| app dirs | `apps/public`, `apps/private`, `apps/api` |
-| package names | `@my-app/public`, etc. |
-| `appUrl` | private > public > api |
-| `origins` | selected ports + api |
-| `projectName` | equals the raw `name` input |
+| Input                                                             | Expect                                                   |
+| ----------------------------------------------------------------- | -------------------------------------------------------- |
+| no clients, server `none`                                         | throws `Pick at least one client or a server.`           |
+| clients `astro`, server `none`                                    | single, db/auth none                                     |
+| clients `[]`, server `hono`, db `postgres`                        | single, db postgres, auth none                           |
+| clients `[]`, server `hono`, auth `better-auth`, db `none`        | db forced postgres, notice                               |
+| clients `astro`, server `none`, db `postgres`, auth `better-auth` | db/auth forced none, notices                             |
+| clients `astro`, server `hono`                                    | monorepo                                                 |
+| clients `astro` + `tanstack-router`, server `none`                | monorepo                                                 |
+| `language: "javascript"`                                          | selection.language `typescript`, warning exact text      |
+| `monorepoTool: "turborepo"` with single                           | forced none                                              |
+| `runtime` omitted                                                 | bun                                                      |
+| `--preset api`                                                    | clients `[]`, server hono, db postgres, auth better-auth |
+| explicit `clients` overrides preset                               | flag wins                                                |
+| `My App`                                                          | slug `my-app`                                            |
+| `../evil`                                                         | throws path error                                        |
+| app dirs                                                          | `apps/public`, `apps/private`, `apps/api`                |
+| package names                                                     | `@my-app/public`, etc.                                   |
+| `appUrl`                                                          | private > public > api                                   |
+| `origins`                                                         | selected ports + api                                     |
+| `projectName`                                                     | equals the raw `name` input                              |
 
 **Commit:** `feat(cli): resolve options into a validated selection`
 
 ## Task 3.5 — Messages and exit codes
 
 **Files:**
-- `packages/cli/src/messages.ts`
-- `packages/cli/src/cli.ts` (error handling)
+
+- `apps/cli/src/messages.ts`
+- `apps/cli/src/cli.ts` (error handling)
 
 ```ts
 import pc from "picocolors";
@@ -1696,13 +1757,16 @@ Coming-soon flags must exit 1; JS flags exit 0.
 ## Task 4.1 — Manifest loader
 
 **Files:**
-- `packages/cli/src/manifest.ts`
+
+- `apps/cli/src/manifest.ts`
 - `test/manifest.test.ts`
 
 ```ts
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import type { Conditions, Manifest } from "./types.js";
 
 const conditionSchema = z.record(z.string(), z.union([z.string(), z.boolean()]));
@@ -1741,12 +1805,14 @@ export function matchesRule(
   rule: { when?: Conditions; unless?: Conditions },
   values: Record<string, string | boolean>,
 ) {
-  return matchesConditions(rule.when, "when", values) &&
-    matchesConditions(rule.unless, "unless", values);
+  return (
+    matchesConditions(rule.when, "when", values) && matchesConditions(rule.unless, "unless", values)
+  );
 }
 ```
 
 **Tests:**
+
 - Parses a valid manifest.
 - Rejects a missing `files` array.
 - `when` requires all conditions.
@@ -1758,11 +1824,13 @@ export function matchesRule(
 ## Task 4.2 — File selection engine
 
 **Files:**
-- `packages/cli/src/compose.ts` (selection half)
+
+- `apps/cli/src/compose.ts` (selection half)
 - `test/manifest.test.ts`
 
 ```ts
 import { glob } from "tinyglobby";
+
 import type { Manifest } from "./types.js";
 
 export const NEVER_COPY = new Set([
@@ -1855,6 +1923,7 @@ export const conditionValues = (ctx: RenderContext) => ({
 ```
 
 **Tests:**
+
 - `when: { auth: "better-auth" }` excludes files when `auth` is none.
 - `unless` works.
 - Overlapping rules dedupe.
@@ -1867,6 +1936,7 @@ export const conditionValues = (ctx: RenderContext) => ({
 ## Task 4.3 — Write the three manifests
 
 **Files:**
+
 - `packages/hono/kit.manifest.json`
 - `packages/tanstack-router/kit.manifest.json`
 - `packages/astro/kit.manifest.json`
@@ -1899,7 +1969,11 @@ export const conditionValues = (ctx: RenderContext) => ({
     { "path": "src/middlewares/verify-auth.ts", "when": { "auth": "better-auth" } },
     { "path": "src/modules/auth/**", "when": { "auth": "better-auth" } },
     { "path": "src/modules/example/example.api.ts", "when": { "auth": "better-auth" } },
-    { "path": "src/modules/example/example.api.minimal.ts", "when": { "auth": "none" }, "output": "src/modules/example/example.api.ts" },
+    {
+      "path": "src/modules/example/example.api.minimal.ts",
+      "when": { "auth": "none" },
+      "output": "src/modules/example/example.api.ts"
+    },
     { "path": "src/modules/example/*.schema.ts", "when": { "auth": "better-auth" } },
     { "path": "src/modules/example/*.validator.ts", "when": { "auth": "better-auth" } },
     { "path": "src/modules/example/*.service.ts", "when": { "auth": "better-auth" } },
@@ -1994,6 +2068,7 @@ For each kit:
 This fails when a new source file is added without a manifest rule, or when a rendered output has no manifest entry.
 
 Also assert:
+
 - Every `render` key is a relative path with no `..`.
 - Every `render` key exists as a source file in the kit.
 - Every render module path exists.
@@ -2008,10 +2083,11 @@ Also assert:
 ## Task 5.1 — Shared package.json renderer
 
 **Files:**
-- `packages/cli/src/render/package-json.ts`
+
+- `apps/cli/src/render/package-json.ts`
 - `test/render.test.ts`
 
-`packages/cli/src/render/package-json.ts` exports the helpers. Kit renderers receive them through `input.helpers`; they import only the `RenderInput` type with `import type { RenderInput } from "../../cli/src/types.js"` and have no runtime dependency on CLI code.
+`apps/cli/src/render/package-json.ts` exports the helpers. Kit renderers receive them through `input.helpers`; they import only the `RenderInput` type with `import type { RenderInput } from "../../cli/src/types.js"` and have no runtime dependency on CLI code.
 
 ```ts
 import type { PackageJson, RenderHelpers, RenderInput } from "../types.js";
@@ -2074,6 +2150,7 @@ export const renderHelpers: RenderHelpers = {
 ## Task 5.2 — API renderers
 
 **Files:**
+
 - `packages/hono/render/package-json.ts`
 - `packages/hono/render/env-example.ts`
 - `packages/hono/render/env.ts`
@@ -2088,6 +2165,7 @@ Each default-exports a `Renderer`. Every renderer uses `input.helpers` for share
 ### `package-json.ts`
 
 Rules:
+
 - Start from `input.helpers.basePackageJson(input)`.
 - Always dependency set: `@hono/node-server`, `@hono/zod-openapi`, `@hono/zod-validator`, `hono`, `hono-pino`, `pino`, `pino-pretty`, `zod`.
 - Always dev set: `@biomejs/biome`, `@types/node`, `tsc-alias`, `typescript`.
@@ -2132,6 +2210,7 @@ BETTER_AUTH_TRUSTED_ORIGINS="<ctx.origins.join(",")>"
 ### `env.ts`
 
 Render a `z.object` with only the needed keys, preserving the source kit's style and imports (`import { validateEnv, zEnum, zStringToInteger } from "@/utils/validation.js";` and `import { z } from "zod";`):
+
 - Always: `APP_NAME` (`z.string().default(<quoted projectName>)`), `PORT` (`zStringToInteger("PORT", 3000)`), `NODE_ENV` (`zEnum([...], "development")`), `LOG_LEVEL` (`zEnum([...], "info")`), `APP_URL` (`z.url().default("http://localhost:3000")`), `CORS_ORIGINS` (`z.string().default("")`).
 - With db: `DATABASE_URL` with the postgres protocol refine, exactly as the source kit.
 - With auth: `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS`, `BETTER_AUTH_URL`.
@@ -2167,11 +2246,13 @@ Copy the current HTML, replace the title with `input.helpers.escapeHtml(ctx.proj
 
 Return `null` when `auth=none` so the file never appears in an auth-free project.
 Otherwise same as the source layout, but:
+
 - Heading text is a JSX string expression: `{${JSON.stringify(ctx.projectName)}}` (the renderer emits the quoted expression, so quotes in the name cannot break the TSX).
 - Footer is plain text with the same expression.
 - No external link.
 
 **Tests (`test/render.test.ts`):**
+
 - `package-json` for four combos: assert dep presence/absence and script presence/absence.
 - `env-example` for four combos: no `GOOGLE`, no `neon`, local DB URL, auth only when selected.
 - `routes-index` with auth none: no `auth.handler`, no `authSpec`.
@@ -2186,6 +2267,7 @@ Otherwise same as the source layout, but:
 ## Task 5.3 — Frontend renderers
 
 **Files:**
+
 - `packages/tanstack-router/render/package-json.ts`
 - `packages/tanstack-router/render/env-example.ts`
 - `packages/tanstack-router/render/index-html.ts`
@@ -2194,11 +2276,13 @@ Otherwise same as the source layout, but:
 - `packages/astro/render/env-example.ts`
 
 TanStack `package-json`:
+
 - `input.helpers.basePackageJson(input)`.
 - Keep the kit's scripts as-is (`dev`, `build`, `typecheck`, `lint`, `fmt`, `fmt:check`, `preview`).
 - Keep dependencies/devDependencies unchanged.
 
 TanStack `env-example`:
+
 - Return `null` when `ctx.server === "none"`.
 - Else:
 
@@ -2207,19 +2291,23 @@ VITE_API_BASE="${ctx.apiUrl}"
 ```
 
 TanStack `index-html`:
+
 - Emit the cleaned `index.html` (no font links, `/favicon.svg`, `/src/app.tsx` entry).
 - `<title>` is `input.helpers.escapeHtml(ctx.projectName)`.
 - `<html lang="en">`, no class attribute.
 
 TanStack `app-name`:
+
 - Emit `export const APP_NAME = ${JSON.stringify(ctx.projectName)};\n`.
 
 Astro `package-json`:
+
 - `input.helpers.basePackageJson(input)`.
 - Keep scripts (`dev`, `build`, `check`, `preview`); they already include `cross-env ASTRO_TELEMETRY_DISABLED=1`.
 - Keep dependencies (`astro`) and devDependencies (`@astrojs/check`, `cross-env`, `typescript`).
 
 Astro `env-example`:
+
 - Return `null` when no server.
 - Else:
 
@@ -2236,6 +2324,7 @@ PUBLIC_API_URL="${ctx.apiUrl}"
 **File:** `test/render.test.ts`
 
 Import every renderer from its manifest path and call it with a fixed context and `renderHelpers`. Assert:
+
 - Every renderer returns a string or `null`.
 - Every non-null result is deterministic across two calls.
 - Every non-null `package.json` parses as JSON.
@@ -2254,10 +2343,12 @@ Bun 1.4.5 (verified with two `apps/*` packages that log then sleep), so the `non
 task runner keeps the plain filter script and no `scripts/dev.ts` is generated.
 
 **Files:**
-- `packages/cli/src/root.ts`
+
+- `apps/cli/src/root.ts`
 - `test/compose.test.ts`
 
 `renderRootPackageJson(ctx)`:
+
 - Single: return `null` (the app's package.json is the root).
 - Monorepo:
   - `name: ctx.slug`, `private: true`, `type: "module"`, `workspaces: ["apps/*"]`.
@@ -2303,7 +2394,8 @@ So the root scripts are `vp run -r dev` and `vp run -r build`, no telemetry env
 var is needed, and Vite+ stays in the option catalog.
 
 **Files:**
-- `packages/cli/src/root.ts`
+
+- `apps/cli/src/root.ts`
 - `test/compose.test.ts`
 
 `turbo.json` (no `$schema`):
@@ -2333,6 +2425,7 @@ Get-ChildItem node_modules\vite-plus -Recurse -File | Select-String -Pattern 'te
 ```
 
 Then:
+
 1. Find the exported `defineConfig` path (`vite-plus` or `vite-plus/config`).
 2. Create a two-package workspace and run `vp run build`.
 3. Inspect whether `vp` writes a telemetry config or makes a network call.
@@ -2347,10 +2440,12 @@ If the opt-out is an env var, prefix the root scripts with `cross-env <VAR>=1` a
 ## Task 6.3 — README and AGENTS renderers
 
 **Files:**
-- `packages/cli/src/render/readme.ts`
+
+- `apps/cli/src/render/readme.ts`
 - `test/render.test.ts`
 
 `renderReadme(ctx)`:
+
 - Title `<ctx.projectName>`.
 - "Generated locally by webkit."
 - Apps table (dir, package name, port).
@@ -2366,6 +2461,7 @@ If the opt-out is an env var, prefix the root scripts with `cross-env <VAR>=1` a
 - No external URLs.
 
 `renderAgents(ctx)`:
+
 - Layout, commands, feature flags (what was generated), conventions (each app keeps its own tooling), local-only rule.
 
 **Tests:** exact sections present; no `https://` outside localhost; single vs monorepo paths.
@@ -2375,18 +2471,17 @@ If the opt-out is an env var, prefix the root scripts with `cross-env <VAR>=1` a
 ## Task 6.4 — `planProject` and `writeProject`
 
 **Files:**
-- `packages/cli/src/compose.ts`
-- `packages/cli/src/fs.ts`
+
+- `apps/cli/src/compose.ts`
+- `apps/cli/src/fs.ts`
 - `test/compose.test.ts`
 
 ```ts
-export async function planProject(
-  packagesDir: string,
-  ctx: RenderContext,
-): Promise<PlannedFile[]>;
+export async function planProject(packagesDir: string, ctx: RenderContext): Promise<PlannedFile[]>;
 ```
 
 Steps:
+
 1. Start with root files:
    - `.gitignore`
    - `README.md`
@@ -2412,7 +2507,8 @@ export async function assertEmptyOrForce(target: string, force: boolean) {
   if (!existsSync(target)) return;
   const stats = await stat(target);
   if (!stats.isDirectory()) {
-    if (!force) throw new WebkitError(`Target exists and is not a directory: ${target}. Use --force.`);
+    if (!force)
+      throw new WebkitError(`Target exists and is not a directory: ${target}. Use --force.`);
     return;
   }
   const entries = await readdir(target);
@@ -2422,6 +2518,7 @@ export async function assertEmptyOrForce(target: string, force: boolean) {
 ```
 
 `writeProject(files, target, { force })`:
+
 1. `assertEmptyOrForce`.
 2. Create a temp dir: `join(dirname(target), `.${basename(target)}.webkit-${randomUUID()}`)`.
 3. Write each file (mkdir recursive; copy or write content).
@@ -2430,6 +2527,7 @@ export async function assertEmptyOrForce(target: string, force: boolean) {
 6. On error, remove temp.
 
 **Tests:**
+
 - `planProject` for `site`, `app`, `api`, `fullstack`, `hybrid`.
 - Single paths are at the root; monorepo paths under `apps/`.
 - API auth none excludes `src/config/auth.ts`, `src/emails/**`, `src/middlewares/verify-auth.ts`, `src/utils/better-auth/**`.
@@ -2444,7 +2542,8 @@ export async function assertEmptyOrForce(target: string, force: boolean) {
 ## Task 6.5 — Dry-run output
 
 **Files:**
-- `packages/cli/src/create.ts`
+
+- `apps/cli/src/create.ts`
 - `test/create.test.ts`
 
 `createProject` signature:
@@ -2452,7 +2551,7 @@ export async function assertEmptyOrForce(target: string, force: boolean) {
 ```ts
 export type CreateOptions = {
   packagesDir: string;
-  target: string;          // absolute path
+  target: string; // absolute path
   ctx: RenderContext;
   dryRun?: boolean;
   force?: boolean;
@@ -2464,6 +2563,7 @@ export async function createProject(
 ```
 
 It calls `planProject(packagesDir, ctx)`, maps each `PlannedFile` to its absolute destination, and:
+
 - `dryRun: true` → returns the sorted absolute paths without touching the disk.
 - otherwise → `writeProject(files, target, { force })` and returns the sorted absolute paths.
 
@@ -2478,7 +2578,8 @@ It calls `planProject(packagesDir, ctx)`, maps each `PlannedFile` to its absolut
 ## Task 7.1 — Prompts
 
 **Files:**
-- `packages/cli/src/prompts.ts`
+
+- `apps/cli/src/prompts.ts`
 - `test/cli.test.ts` (spawn only for prompt-free flags; prompt logic tested indirectly)
 
 Use `@clack/prompts`.
@@ -2486,10 +2587,12 @@ Use `@clack/prompts`.
 ```ts
 import { confirm, isCancel, multiselect, select, text } from "@clack/prompts";
 import pc from "picocolors";
+
 import { messages } from "./messages.js";
 ```
 
 Behavior:
+
 - `askName`: `text`, validate with `assertSlug(slugify(value))`.
 - `askClients`: `multiselect` with a `__none__` option labeled `None (backend only)`. If `__none__` is selected with anything else, print red "Pick at least one client or a server." and repeat. If only `__none__`, return `[]`.
 - Coming-soon clients: if selected, print red and repeat.
@@ -2510,7 +2613,8 @@ All `isCancel` results throw an abort error.
 ## Task 7.2 — Flags and preset application
 
 **Files:**
-- `packages/cli/src/cli.ts`
+
+- `apps/cli/src/cli.ts`
 - `test/cli.test.ts`
 
 Args:
@@ -2540,6 +2644,7 @@ args: {
 If citty supports `--no-<flag>` negation, use it and remove the explicit `no-*` args. Verify in a test.
 
 Parsing:
+
 - `--clients` comma-split; `none` → `[]`; every value must be in `CLIENTS`; coming-soon → `WebkitError("<label> is coming soon.", "coming-soon")`; unknown → validation error.
 - `--server`, `--runtime`, `--api`, `--db`, `--auth`, `--monorepo-tool`: same validation.
 - `--lang js|javascript` → warning, TS; `ts|typescript` → TS.
@@ -2548,6 +2653,7 @@ Parsing:
 - `--yes` skips confirmation.
 
 **Tests (spawn `bun src/index.ts` with `cwd` set to a fresh `mkdtemp` dir; clean up after each):**
+
 - `create demo --preset site --yes --no-install` → exit 0.
 - `create demo --preset site --yes --lang js` → exit 0; stdout contains `Wrong answer, using TypeScript instead`.
 - `create demo --preset site --yes --server express` → exit 1; stdout contains `Express is coming soon.`
@@ -2562,10 +2668,12 @@ Parsing:
 ## Task 7.3 — Summary, confirm, create
 
 **Files:**
-- `packages/cli/src/cli.ts`
-- `packages/cli/src/create.ts`
+
+- `apps/cli/src/cli.ts`
+- `apps/cli/src/create.ts`
 
 Flow:
+
 1. Resolve preset + flags.
 2. Prompt for missing values (TTY only).
 3. `finalize`; print warnings/notices in red/yellow.
@@ -2598,7 +2706,8 @@ Network   local only (install is the only registry call)
 ## Task 7.4 — Install and git
 
 **Files:**
-- `packages/cli/src/create.ts`
+
+- `apps/cli/src/create.ts`
 
 Use `Bun.spawn`:
 
@@ -2621,6 +2730,7 @@ Do not commit automatically; user git identity may be unset. README mentions the
 ## Task 7.5 — Integration tests
 
 **Files:**
+
 - `test/create.test.ts`
 - `test/cli.test.ts`
 
@@ -2641,7 +2751,8 @@ Do not commit automatically; user git identity may be unset. README mentions the
 ## Task 8.1 — Guard
 
 **Files:**
-- `packages/cli/src/guard.ts`
+
+- `apps/cli/src/guard.ts`
 - `test/guard.test.ts`
 
 ```ts
@@ -2650,6 +2761,7 @@ export async function scanProject(dir: string): Promise<GuardResult>;
 ```
 
 Implementation:
+
 - `glob("**/*", { cwd: dir, onlyFiles: true, dot: true, ignore: ["node_modules/**", ".git/**", "bun.lock", "bun.lockb", "dist/**", ".astro/**", ".output/**", "generated/**", ".emails/**"] })`.
 - Skip binary extensions: `.png .jpg .jpeg .gif .webp .ico .woff .woff2 .ttf .otf .pdf`.
 - Read text.
@@ -2669,6 +2781,7 @@ Implementation:
 Return every violation as `<relative path>: <match>`.
 
 **Tests:**
+
 - Clean localhost project → ok.
 - File with `https://example.com` → violation.
 - `package.json` with `nodemailer` → violation.
@@ -2680,17 +2793,20 @@ Return every violation as `<relative path>: <match>`.
 ## Task 8.2 — Verify script
 
 **Files:**
+
 - `scripts/verify.ts`
 
 Cases (Appendix C). For each:
+
 1. `mkdtemp`.
-2. Run `bun packages/cli/src/index.ts create <name> --... --yes --no-install` with `cwd` temp.
+2. Run `bun apps/cli/src/index.ts create <name> --... --yes --no-install` with `cwd` temp.
 3. `bun install` in the created dir.
 4. Run the checks.
 5. `scanProject`.
 6. On success, remove the dir; on failure, keep it and print the path.
 
 Checks:
+
 - Astro: `bun run check`, `bun run build`.
 - TanStack: `bun run build`, `bun run typecheck` (build generates `generated/routes.ts` first).
 - Hono: `bun run type-check`, `bun run build`.
@@ -2710,6 +2826,7 @@ Print a table: case, create, install, build, guard.
 ## Task 8.3 — Run the matrix and fix
 
 Run `bun run verify`. Fix failures in this order:
+
 1. Manifest gaps (coverage test should have caught them).
 2. Renderer imports (auth/db removed but still referenced).
 3. Root script syntax (Bun filter / turbo / vp).
@@ -2740,10 +2857,12 @@ Record the result in the commit message: `test: verify builds with the network d
 ## Task 9.1 — Root docs
 
 **Files:**
+
 - `README.md`
 - `AGENTS.md`
 
 README:
+
 - What webkit is.
 - Source layout.
 - `bun install`, `bun link`, `webkit create`.
@@ -2752,6 +2871,7 @@ README:
 - No publish instructions.
 
 AGENTS:
+
 - Repo conventions.
 - Kit tooling boundaries (Biome vs oxlint/oxfmt).
 - Manifest rule: every file needs a rule; run the coverage test.
@@ -2776,6 +2896,7 @@ bun run build
 ```
 
 Then per-app checks:
+
 - `apps/public`: `bun run check`
 - `apps/private`: `bun run build`, `bun run typecheck`
 - `apps/api`: `bun run type-check`, `bun run build`
@@ -2796,6 +2917,7 @@ bun run verify
 ```
 
 Definition of done:
+
 - `bun run typecheck` clean.
 - `bun test` green.
 - `bun run verify` 10/10.
@@ -2812,6 +2934,7 @@ Definition of done:
 ## S1 — Vite+ config and telemetry (before Task 6.2)
 
 Commands in Task 6.2. Outputs:
+
 - exact `defineConfig` import path;
 - exact root `vite.config.ts`;
 - exact telemetry opt-out env var, or a decision to drop `vite-plus`.
@@ -2877,43 +3000,43 @@ layout   = appCount >= 2 ? "monorepo" : "single"
 
 ## A.2 App identity
 
-| Selection | Monorepo dir | Single dir | Monorepo pkg | Port |
-| --- | --- | --- | --- | --- |
-| Astro | `apps/public` | `.` | `@slug/public` | 4321 |
-| TanStack | `apps/private` | `.` | `@slug/private` | 5173 |
-| Hono | `apps/api` | `.` | `@slug/api` | 3000 |
+| Selection | Monorepo dir   | Single dir | Monorepo pkg    | Port |
+| --------- | -------------- | ---------- | --------------- | ---- |
+| Astro     | `apps/public`  | `.`        | `@slug/public`  | 4321 |
+| TanStack  | `apps/private` | `.`        | `@slug/private` | 5173 |
+| Hono      | `apps/api`     | `.`        | `@slug/api`     | 3000 |
 
 Single package name is `slug`.
 
 ## A.3 Rules
 
-| # | Rule | Result |
-| --- | --- | --- |
-| 1 | clients empty + server none | error |
-| 2 | clients empty | server none not offered |
-| 3 | server none | db/auth none, hidden |
-| 4 | auth better-auth | db postgres |
-| 5 | db none | auth none |
-| 6 | appCount ≥ 2 | monorepo |
-| 7 | appCount = 1 | single |
-| 8 | JS prompt | red message, continue TS |
-| 9 | JS flag | red message, continue TS, exit 0 |
-| 10 | coming-soon prompt | red message, re-prompt |
-| 11 | coming-soon flag | red message, exit 1 |
-| 12 | non-empty target | refuse unless `--force` |
-| 13 | invalid name | error |
-| 14 | auth flag + db none | force postgres, notice |
-| 15 | server none + db flag | force db none, notice |
+| #   | Rule                        | Result                           |
+| --- | --------------------------- | -------------------------------- |
+| 1   | clients empty + server none | error                            |
+| 2   | clients empty               | server none not offered          |
+| 3   | server none                 | db/auth none, hidden             |
+| 4   | auth better-auth            | db postgres                      |
+| 5   | db none                     | auth none                        |
+| 6   | appCount ≥ 2                | monorepo                         |
+| 7   | appCount = 1                | single                           |
+| 8   | JS prompt                   | red message, continue TS         |
+| 9   | JS flag                     | red message, continue TS, exit 0 |
+| 10  | coming-soon prompt          | red message, re-prompt           |
+| 11  | coming-soon flag            | red message, exit 1              |
+| 12  | non-empty target            | refuse unless `--force`          |
+| 13  | invalid name                | error                            |
+| 14  | auth flag + db none         | force postgres, notice           |
+| 15  | server none + db flag       | force db none, notice            |
 
 ## A.4 Presets
 
-| Preset | clients | server | db | auth | layout |
-| --- | --- | --- | --- | --- | --- |
-| site | astro | none | none | none | single |
-| app | tanstack-router | none | none | none | single |
-| api | none | hono | postgres | better-auth | single |
-| fullstack | tanstack-router | hono | postgres | better-auth | monorepo |
-| hybrid | astro + tanstack-router | hono | postgres | better-auth | monorepo |
+| Preset    | clients                 | server | db       | auth        | layout   |
+| --------- | ----------------------- | ------ | -------- | ----------- | -------- |
+| site      | astro                   | none   | none     | none        | single   |
+| app       | tanstack-router         | none   | none     | none        | single   |
+| api       | none                    | hono   | postgres | better-auth | single   |
+| fullstack | tanstack-router         | hono   | postgres | better-auth | monorepo |
+| hybrid    | astro + tanstack-router | hono   | postgres | better-auth | monorepo |
 
 ---
 
@@ -2942,18 +3065,18 @@ type Renderer = (input: RenderInput) => string | null | Promise<string | null>;
 
 # Appendix C — Verify matrix
 
-| # | Case | Flags | Checks |
-| --- | --- | --- | --- |
-| 1 | site | `--preset site` | Astro check + build |
-| 2 | app | `--preset app` | TanStack build + typecheck |
-| 3 | api | `--preset api` | Hono type-check + build |
-| 4 | api-bare-node | `--clients none --server hono --db none --auth none --runtime node` | Hono type-check + build; manual `bun run dev` + `/health` smoke |
-| 5 | astro-api-turbo | `--clients astro --server hono --db none --auth none --monorepo-tool turborepo` | root build + Astro check + Hono type-check/build |
-| 6 | tanstack-api-viteplus | `--clients tanstack-router --server hono --db none --auth none --monorepo-tool vite-plus` | root build + TanStack build/typecheck + Hono type-check/build |
-| 7 | hybrid-none | `--preset hybrid --monorepo-tool none` | root build + all app checks |
-| 8 | tanstack-api-bare | `--clients tanstack-router --server hono --db none --auth none --monorepo-tool none` | root build + TanStack + Hono checks |
-| 9 | api-db-only | `--clients none --server hono --db postgres --auth none` | Hono type-check + build |
-| 10 | two-clients-no-server | `--clients astro,tanstack-router --server none --monorepo-tool none` | root build + Astro check + TanStack build/typecheck |
+| #   | Case                  | Flags                                                                                     | Checks                                                          |
+| --- | --------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1   | site                  | `--preset site`                                                                           | Astro check + build                                             |
+| 2   | app                   | `--preset app`                                                                            | TanStack build + typecheck                                      |
+| 3   | api                   | `--preset api`                                                                            | Hono type-check + build                                         |
+| 4   | api-bare-node         | `--clients none --server hono --db none --auth none --runtime node`                       | Hono type-check + build; manual `bun run dev` + `/health` smoke |
+| 5   | astro-api-turbo       | `--clients astro --server hono --db none --auth none --monorepo-tool turborepo`           | root build + Astro check + Hono type-check/build                |
+| 6   | tanstack-api-viteplus | `--clients tanstack-router --server hono --db none --auth none --monorepo-tool vite-plus` | root build + TanStack build/typecheck + Hono type-check/build   |
+| 7   | hybrid-none           | `--preset hybrid --monorepo-tool none`                                                    | root build + all app checks                                     |
+| 8   | tanstack-api-bare     | `--clients tanstack-router --server hono --db none --auth none --monorepo-tool none`      | root build + TanStack + Hono checks                             |
+| 9   | api-db-only           | `--clients none --server hono --db postgres --auth none`                                  | Hono type-check + build                                         |
+| 10  | two-clients-no-server | `--clients astro,tanstack-router --server none --monorepo-tool none`                      | root build + Astro check + TanStack build/typecheck             |
 
 Every case: `--yes --no-install` at create time, then `bun install`, then checks, then `scanProject`.
 

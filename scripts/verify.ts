@@ -1,29 +1,40 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { scanProject } from "../packages/cli/src/guard.js";
+
+import { scanProject } from "../apps/cli/src/guard.js";
 
 type Check = { label: string; dir: string; args: string[] };
 type Case = { id: string; flags: string[]; checks: Check[] };
 
 const root = resolve(import.meta.dir, "..");
-const cli = resolve(root, "packages", "cli", "src", "index.ts");
+const cli = resolve(root, "apps", "cli", "src", "index.ts");
 const bun = process.execPath;
 
 const CMD_TIMEOUT_MS = 15 * 60 * 1000;
 
 type Status = "pass" | "fail" | "skip";
 
-const run = async (args: string[], cwd: string): Promise<Status> => {
+const args = process.argv.slice(2);
+const skipInstall = args.includes("--skip-install") || args.includes("--structure-only");
+const listOnly = args.includes("--list");
+const requestedCases = [
+  ...args.filter((arg) => !arg.startsWith("--")),
+  ...(process.env.WEBKIT_VERIFY_CASES ?? "").split(","),
+]
+  .map((value) => value.trim())
+  .filter(Boolean);
+
+const run = async (commandArgs: string[], cwd: string): Promise<Status> => {
   try {
-    const child = Bun.spawn([bun, ...args], {
+    const child = Bun.spawn([bun, ...commandArgs], {
       cwd,
       stdio: ["inherit", "inherit", "inherit"],
       env: { ...process.env, CI: "1" },
     });
 
     const timer = setTimeout(() => {
-      console.error(`\nTimed out after ${CMD_TIMEOUT_MS}ms: ${args.join(" ")}`);
+      console.error(`\nTimed out after ${CMD_TIMEOUT_MS}ms: ${commandArgs.join(" ")}`);
       child.kill();
     }, CMD_TIMEOUT_MS);
 
@@ -49,8 +60,7 @@ const hono: Check[] = [
   { label: "hono build", dir: ".", args: ["run", "build"] },
 ];
 
-const inApp = (checks: Check[], dir: string): Check[] =>
-  checks.map((check) => ({ ...check, dir }));
+const inApp = (checks: Check[], dir: string): Check[] => checks.map((check) => ({ ...check, dir }));
 
 const cases: Case[] = [
   {
@@ -92,9 +102,9 @@ const cases: Case[] = [
       "--server",
       "hono",
       "--db",
-      "none",
+      "postgres",
       "--auth",
-      "none",
+      "better-auth",
       "--monorepo-tool",
       "turborepo",
     ],
@@ -108,9 +118,9 @@ const cases: Case[] = [
       "--server",
       "hono",
       "--db",
-      "none",
+      "postgres",
       "--auth",
-      "none",
+      "better-auth",
       "--monorepo-tool",
       "vite-plus",
     ],
@@ -152,6 +162,26 @@ const cases: Case[] = [
     checks: [...inApp(astro, "apps/public"), ...inApp(tanstack, "apps/private")],
   },
 ];
+
+if (listOnly) {
+  for (const testCase of cases) {
+    console.log(testCase.id);
+  }
+  process.exit(0);
+}
+
+const selectedCases =
+  requestedCases.length === 0
+    ? cases
+    : cases.filter((testCase) => requestedCases.includes(testCase.id));
+
+if (requestedCases.length > 0 && selectedCases.length !== requestedCases.length) {
+  const known = new Set(cases.map((testCase) => testCase.id));
+  const unknown = requestedCases.filter((name) => !known.has(name));
+  console.error(`Unknown verify case(s): ${unknown.join(", ")}`);
+  console.error(`Known cases: ${cases.map((testCase) => testCase.id).join(", ")}`);
+  process.exit(1);
+}
 
 type Row = {
   id: string;
@@ -200,7 +230,7 @@ const printTable = (rows: Row[]) => {
 const main = async () => {
   const rows: Row[] = [];
 
-  for (const testCase of cases) {
+  for (const testCase of selectedCases) {
     console.log(`\n=== ${testCase.id} ===`);
     const parent = await mkdtemp(join(tmpdir(), `webkit-verify-${testCase.id}-`));
     const target = join(parent, testCase.id);
@@ -215,19 +245,26 @@ const main = async () => {
     let guard: Status = "skip";
 
     if (create === "pass") {
-      install = await run(["install"], target);
+      if (skipInstall) {
+        install = "skip";
+        build = "skip";
+      } else {
+        install = await run(["install"], target);
 
-      if (install === "pass") {
-        const results: Status[] = [];
-        for (const check of testCase.checks) {
-          console.log(`\n-- ${check.label} --`);
-          results.push(await run(check.args, join(target, check.dir)));
+        if (install === "pass") {
+          const results: Status[] = [];
+          for (const check of testCase.checks) {
+            console.log(`\n-- ${check.label} --`);
+            results.push(await run(check.args, join(target, check.dir)));
+          }
+
+          if (results.length > 0) {
+            build = results.every((result) => result === "pass") ? "pass" : "fail";
+          }
         }
+      }
 
-        if (results.length > 0) {
-          build = results.every((result) => result === "pass") ? "pass" : "fail";
-        }
-
+      if (!skipInstall ? install === "pass" : true) {
         const scanned = await scanProject(target);
         if (scanned.ok) {
           guard = "pass";

@@ -5,6 +5,14 @@
 **Repository:** `E:\dev\typescript\webkit`
 **Binary:** `webkit`
 
+> **Note (2026-12-08):** Generation internals were restructured to a create-better-t-stack-style
+> template engine. The `packages/astro`, `packages/hono`, and `packages/tanstack-router` kits,
+> their `kit.manifest.json` files, and `packages/*/render/` are gone; templates now live in
+> `packages/template-generator/templates/` and the engine is defined in
+> `docs/superpowers/specs/2026-12-08-template-generator-bts-engine-design.md`.
+> The CLI behavior, option model, layout rules, local-only guarantee, and verify matrix below
+> still apply. The manifest/renderer composition sections are historical.
+
 ---
 
 ## 1. Problem
@@ -23,7 +31,7 @@ A personal CLI, `webkit`, that generates a runnable project from the kits:
 
 ## 3. Success criteria
 
-1. `bun link` in `packages/cli` makes `webkit` available globally on the machine.
+1. `bun link` in `apps/cli` makes `webkit` available globally on the machine.
 2. `webkit create my-app --preset site` produces an Astro app that installs, checks and builds.
 3. `webkit create my-app --preset api` produces a Hono API that installs, typechecks and builds, with a working `BETTER_AUTH_SECRET`-less path only when auth is `none`.
 4. `webkit create my-app --preset hybrid` produces a monorepo with `apps/public`, `apps/private`, `apps/api`.
@@ -51,20 +59,20 @@ A personal CLI, `webkit`, that generates a runnable project from the kits:
 
 Network surfaces verified in the existing kits, and their local replacements:
 
-| Surface | Today | Local replacement |
-| --- | --- | --- |
-| Templates | — | CLI reads `packages/*` from its own checkout. No HTTP, no downloads, no telemetry. |
-| Fonts | TanStack kit loads Inter from Google Fonts (`index.html` preconnect + stylesheet) | System font stack (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`). Remove the three font `<link>` tags and the Inter font token in `src/app.css`. |
-| Database driver | `@neondatabase/serverless` + `drizzle-orm/neon-http` — hosted Neon over HTTP | `pg` + `drizzle-orm/node-postgres` against `postgresql://postgres:postgres@localhost:5432/<slug>`. `NeonHttpDatabase` types become `NodePgDatabase`. |
-| Email | `nodemailer` → Google SMTP with `GOOGLE_APP_USER` / `GOOGLE_APP_PASS` | Render the existing react-email templates and write `.emails/<timestamp>-<to>.html`; log the action link to the console. No SMTP, no Google credentials, no `nodemailer`. |
-| API docs | `@scalar/hono-api-reference` loads the viewer from a CDN | Remove that package. `/api/v1/docs` renders a minimal local HTML page with inline CSS/JS that fetches `/api/v1/openapi.json` and lists the paths. No viewer package, no CDN. |
-| Astro telemetry | `astro` reports usage by default | `ASTRO_TELEMETRY_DISABLED=1` in the Astro app scripts via `cross-env`. |
-| Turborepo telemetry | `turbo` reports usage by default | `TURBO_TELEMETRY_DISABLED=1` in root scripts via `cross-env`. |
-| Vite+ telemetry / toolchain fetch | `vite-plus` may report or fetch toolchain pieces | Verify the documented opt-out during implementation and set it in root scripts. If it cannot be disabled, drop `vite-plus` from v1. |
-| MCP config | `private-web-kit/opencode.json` declares remote MCP servers | Never copied. Neutralize/remove the file in the kit checkout. |
-| Deploy configs | `render.yaml`, `netlify.toml`, `DEPLOY.md` | Never copied. |
-| External links | Emails link to GitHub and `https://yourapp.com`; kit READMEs link to docs | Generated output contains no `http(s)://` except localhost and the SVG XML namespace. |
-| Publish path | npm / `bunx github:` | None in v1. Local `bun link` only. |
+| Surface                           | Today                                                                             | Local replacement                                                                                                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Templates                         | —                                                                                 | CLI reads `packages/*` from its own checkout. No HTTP, no downloads, no telemetry.                                                                                            |
+| Fonts                             | TanStack kit loads Inter from Google Fonts (`index.html` preconnect + stylesheet) | System font stack (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`). Remove the three font `<link>` tags and the Inter font token in `src/app.css`. |
+| Database driver                   | `@neondatabase/serverless` + `drizzle-orm/neon-http` — hosted Neon over HTTP      | `pg` + `drizzle-orm/node-postgres` against `postgresql://postgres:postgres@localhost:5432/<slug>`. `NeonHttpDatabase` types become `NodePgDatabase`.                          |
+| Email                             | `nodemailer` → Google SMTP with `GOOGLE_APP_USER` / `GOOGLE_APP_PASS`             | Render the existing react-email templates and write `.emails/<timestamp>-<to>.html`; log the action link to the console. No SMTP, no Google credentials, no `nodemailer`.     |
+| API docs                          | `@scalar/hono-api-reference` loads the viewer from a CDN                          | Remove that package. `/api/v1/docs` renders a minimal local HTML page with inline CSS/JS that fetches `/api/v1/openapi.json` and lists the paths. No viewer package, no CDN.  |
+| Astro telemetry                   | `astro` reports usage by default                                                  | `ASTRO_TELEMETRY_DISABLED=1` in the Astro app scripts via `cross-env`.                                                                                                        |
+| Turborepo telemetry               | `turbo` reports usage by default                                                  | `TURBO_TELEMETRY_DISABLED=1` in root scripts via `cross-env`.                                                                                                                 |
+| Vite+ telemetry / toolchain fetch | `vite-plus` may report or fetch toolchain pieces                                  | Verify the documented opt-out during implementation and set it in root scripts. If it cannot be disabled, drop `vite-plus` from v1.                                           |
+| MCP config                        | `private-web-kit/opencode.json` declares remote MCP servers                       | Never copied. Neutralize/remove the file in the kit checkout.                                                                                                                 |
+| Deploy configs                    | `render.yaml`, `netlify.toml`, `DEPLOY.md`                                        | Never copied.                                                                                                                                                                 |
+| External links                    | Emails link to GitHub and `https://yourapp.com`; kit READMEs link to docs         | Generated output contains no `http(s)://` except localhost and the SVG XML namespace.                                                                                         |
+| Publish path                      | npm / `bunx github:`                                                              | None in v1. Local `bun link` only.                                                                                                                                            |
 
 **Boundary:** installing dependencies is the only approved network operation. `bun install` resolves from the configured registry and stores packages in `node_modules` / the Bun cache; everything after install runs offline. Fully offline installs (local registry or vendored packages) are out of scope for v1.
 
@@ -72,48 +80,48 @@ Network surfaces verified in the existing kits, and their local replacements:
 
 ## 5. Decisions
 
-| Topic | Decision |
-| --- | --- |
-| Source of truth | One `webkit` monorepo; kits become `packages/*` |
-| Composition | `kit.manifest.json` per package + small typed renderers for files that must vary |
-| Frontend clients | Multi-select: `astro`, `tanstack-router`, or `none` |
-| Hybrid | Astro + TanStack Router; monorepo by definition |
-| Layout | Derived, not asked: one app → single; two or more → monorepo |
-| Backend | Hono only; `none` allowed unless clients are also `none` |
-| Runtime | `bun` or `node`; no `none` |
-| Language | TypeScript only; selecting JavaScript prints the red message and continues as TypeScript |
-| API | REST (Hono + zod-openapi) |
-| Database | `none` or `postgres`; Drizzle with the local `pg` driver |
-| DB setup | `manual` only (`DATABASE_URL`); cloud providers removed because they are remote |
-| Auth | `none` or Better Auth; Better Auth requires a server and auto-enables Postgres |
-| Email | Local file + console transport; no SMTP credentials |
-| Fonts | System font stack; no Google Fonts, no font package |
-| API docs | Minimal local HTML page; no Scalar package, no CDN |
-| Telemetry | Disabled for Astro and Turborepo; Vite+ verified or dropped |
-| Monorepo tool | `none`, `turborepo`, or `vite-plus`; task runner only, never a toolchain migration |
-| Package manager | `bun` (fixed) |
-| Vite+ | Optional monorepo task runner (`vp run`); does not replace Astro/Hono dev/build or kit linters |
-| Install/git | Off by default; `--install` and `--git` opt in |
-| Distribution | Local `bun link`; no publish path |
+| Topic            | Decision                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| Source of truth  | One `webkit` monorepo; kits become `packages/*`                                                           |
+| Composition      | `kit.manifest.json` per package + small typed renderers for files that must vary                          |
+| Frontend clients | Multi-select: `astro`, `tanstack-router`, or `none`                                                       |
+| Hybrid           | Astro + TanStack Router; monorepo by definition                                                           |
+| Layout           | Derived, not asked: one app → single; two or more → monorepo                                              |
+| Backend          | Hono only; `none` allowed unless clients are also `none`                                                  |
+| Runtime          | `bun` or `node`; no `none`                                                                                |
+| Language         | TypeScript only; selecting JavaScript prints the red message and continues as TypeScript                  |
+| API              | REST (Hono + zod-openapi)                                                                                 |
+| Database         | `none` or `postgres`; Drizzle with the local `pg` driver                                                  |
+| DB setup         | `manual` only (`DATABASE_URL`); cloud providers removed because they are remote                           |
+| Auth             | `none` or Better Auth; Better Auth requires a server and auto-enables Postgres                            |
+| Email            | Local file + console transport; no SMTP credentials                                                       |
+| Fonts            | System font stack; no Google Fonts, no font package                                                       |
+| API docs         | Minimal local HTML page; no Scalar package, no CDN                                                        |
+| Telemetry        | Disabled for Astro and Turborepo; Vite+ verified or dropped                                               |
+| Monorepo tool    | `none`, `turborepo`, or `vite-plus`; task runner only, never a toolchain migration                        |
+| Package manager  | `bun` (fixed)                                                                                             |
+| Vite+            | Optional monorepo task runner (`vp run`); does not replace Astro/Hono dev/build or kit linters            |
+| Install/git      | Off by default; `--install` and `--git` opt in                                                            |
+| Distribution     | Local `bun link`; no publish path                                                                         |
 | Remote resources | None — local templates/assets/docs, telemetry off; package install is the only network boundary (see 4.1) |
 
 ## 6. Option model
 
 ### 6.1 Dimensions
 
-| Dimension | Enabled | Coming soon (visible, disabled) | Hidden |
-| --- | --- | --- | --- |
-| `clients` (multi) | `none`, `astro`, `tanstack-router` | `react-native`, `next`, `tanstack-start` | `react-router`, `nuxt`, `svelte`, `solid`, native styling variants |
-| `server` | `none`, `hono` | `express`, `fastify` | `elysia`, `convex`, `self` |
-| `runtime` | `bun`, `node` | — | `workers`, `none` |
-| `language` | `typescript`, `javascript` | — | — |
-| `api` | `rest` | `orpc`, `trpc` | — |
-| `db` | `none`, `postgres` | `mysql`, `mongodb`, `sqlite` (libSQL) | — |
-| `dbSetup` | `manual` (internal, not prompted) | — | `neon`, `supabase`, `turso`, `mongodb-atlas`, `docker`, `d1`, `prisma-postgres`, `planetscale` — all remote or out of scope |
-| `auth` | `none`, `better-auth` | — | `clerk` |
-| ORM | `drizzle` (derived) | — | `prisma`, `mongoose` |
-| `monorepoTool` | `none`, `turborepo`, `vite-plus` | — | `nx` |
-| Payments / addons / deploy / examples | — | — | all values |
+| Dimension                             | Enabled                            | Coming soon (visible, disabled)          | Hidden                                                                                                                      |
+| ------------------------------------- | ---------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `clients` (multi)                     | `none`, `astro`, `tanstack-router` | `react-native`, `next`, `tanstack-start` | `react-router`, `nuxt`, `svelte`, `solid`, native styling variants                                                          |
+| `server`                              | `none`, `hono`                     | `express`, `fastify`                     | `elysia`, `convex`, `self`                                                                                                  |
+| `runtime`                             | `bun`, `node`                      | —                                        | `workers`, `none`                                                                                                           |
+| `language`                            | `typescript`, `javascript`         | —                                        | —                                                                                                                           |
+| `api`                                 | `rest`                             | `orpc`, `trpc`                           | —                                                                                                                           |
+| `db`                                  | `none`, `postgres`                 | `mysql`, `mongodb`, `sqlite` (libSQL)    | —                                                                                                                           |
+| `dbSetup`                             | `manual` (internal, not prompted)  | —                                        | `neon`, `supabase`, `turso`, `mongodb-atlas`, `docker`, `d1`, `prisma-postgres`, `planetscale` — all remote or out of scope |
+| `auth`                                | `none`, `better-auth`              | —                                        | `clerk`                                                                                                                     |
+| ORM                                   | `drizzle` (derived)                | —                                        | `prisma`, `mongoose`                                                                                                        |
+| `monorepoTool`                        | `none`, `turborepo`, `vite-plus`   | —                                        | `nx`                                                                                                                        |
+| Payments / addons / deploy / examples | —                                  | —                                        | all values                                                                                                                  |
 
 Notes:
 
@@ -133,43 +141,43 @@ layout   = appCount >= 2 ? "monorepo" : "single"
 
 App identity:
 
-| Selection | Directory (monorepo) | Directory (single) | Package name (monorepo) |
-| --- | --- | --- | --- |
-| `astro` | `apps/public` | `.` | `@<slug>/public` |
-| `tanstack-router` | `apps/private` | `.` | `@<slug>/private` |
-| `hono` | `apps/api` | `.` | `@<slug>/api` |
+| Selection         | Directory (monorepo) | Directory (single) | Package name (monorepo) |
+| ----------------- | -------------------- | ------------------ | ----------------------- |
+| `astro`           | `apps/public`        | `.`                | `@<slug>/public`        |
+| `tanstack-router` | `apps/private`       | `.`                | `@<slug>/private`       |
+| `hono`            | `apps/api`           | `.`                | `@<slug>/api`           |
 
 A single app's package name is `<slug>`.
 
 ### 6.3 Rules
 
-| # | Rule | Result |
-| --- | --- | --- |
-| 1 | `clients` empty **and** `server = none` | Error: "Pick at least one client or a server." |
-| 2 | `clients = none` | `server = none` is disabled/forbidden |
-| 3 | `server = none` | `db` and `auth` forced to `none` and hidden |
-| 4 | `auth = better-auth` | `db` forced to `postgres` |
-| 5 | `db = none` | `auth` forced to `none` |
-| 6 | `appCount >= 2` | `layout = monorepo`; prompt for `monorepoTool` |
-| 7 | `appCount = 1` | `layout = single`; no monorepo tool |
-| 8 | `language = javascript` (prompt) | Print red "Wrong answer, using TypeScript instead"; continue as TS |
-| 9 | `language = js` (flag) | Same red message; continue as TS; exit 0 |
-| 10 | Coming-soon value (prompt) | Print red "<Label> is coming soon."; re-prompt |
-| 11 | Coming-soon value (flag) | Print red message; exit 1 |
-| 12 | Target directory not empty | Refuse unless `--force` |
-| 13 | Invalid project name | Error: name must match `^[a-z0-9][a-z0-9-_]*$` |
-| 14 | `--auth better-auth --db none` (flags) | Rule 4 applies: auto-select Postgres, print a notice |
-| 15 | `--server none --db postgres` (flags) | Rule 3 applies: force `db = none`, print a notice |
+| #   | Rule                                    | Result                                                             |
+| --- | --------------------------------------- | ------------------------------------------------------------------ |
+| 1   | `clients` empty **and** `server = none` | Error: "Pick at least one client or a server."                     |
+| 2   | `clients = none`                        | `server = none` is disabled/forbidden                              |
+| 3   | `server = none`                         | `db` and `auth` forced to `none` and hidden                        |
+| 4   | `auth = better-auth`                    | `db` forced to `postgres`                                          |
+| 5   | `db = none`                             | `auth` forced to `none`                                            |
+| 6   | `appCount >= 2`                         | `layout = monorepo`; prompt for `monorepoTool`                     |
+| 7   | `appCount = 1`                          | `layout = single`; no monorepo tool                                |
+| 8   | `language = javascript` (prompt)        | Print red "Wrong answer, using TypeScript instead"; continue as TS |
+| 9   | `language = js` (flag)                  | Same red message; continue as TS; exit 0                           |
+| 10  | Coming-soon value (prompt)              | Print red "<Label> is coming soon."; re-prompt                     |
+| 11  | Coming-soon value (flag)                | Print red message; exit 1                                          |
+| 12  | Target directory not empty              | Refuse unless `--force`                                            |
+| 13  | Invalid project name                    | Error: name must match `^[a-z0-9][a-z0-9-_]*$`                     |
+| 14  | `--auth better-auth --db none` (flags)  | Rule 4 applies: auto-select Postgres, print a notice               |
+| 15  | `--server none --db postgres` (flags)   | Rule 3 applies: force `db = none`, print a notice                  |
 
 ### 6.4 Presets
 
-| Preset | clients | server | db | auth | layout |
-| --- | --- | --- | --- | --- | --- |
-| `site` | `astro` | `none` | `none` | `none` | single |
-| `app` | `tanstack-router` | `none` | `none` | `none` | single |
-| `api` | `none` | `hono` | `postgres` | `better-auth` | single |
-| `fullstack` | `tanstack-router` | `hono` | `postgres` | `better-auth` | monorepo |
-| `hybrid` | `astro`, `tanstack-router` | `hono` | `postgres` | `better-auth` | monorepo |
+| Preset      | clients                    | server | db         | auth          | layout   |
+| ----------- | -------------------------- | ------ | ---------- | ------------- | -------- |
+| `site`      | `astro`                    | `none` | `none`     | `none`        | single   |
+| `app`       | `tanstack-router`          | `none` | `none`     | `none`        | single   |
+| `api`       | `none`                     | `hono` | `postgres` | `better-auth` | single   |
+| `fullstack` | `tanstack-router`          | `hono` | `postgres` | `better-auth` | monorepo |
+| `hybrid`    | `astro`, `tanstack-router` | `hono` | `postgres` | `better-auth` | monorepo |
 
 Flags override preset values. Unspecified values prompt (interactive) or take defaults (see plan).
 
@@ -241,13 +249,13 @@ No Biome in the CLI; the repo uses oxlint/oxfmt where needed.
 
 ### 8.3 Environment variables
 
-| App | Variable | Value |
-| --- | --- | --- |
-| TanStack | `VITE_API_BASE` | `http://localhost:3000` when a server exists |
-| Astro | `PUBLIC_API_URL` | `http://localhost:3000` when a server exists |
-| API | `PORT`, `NODE_ENV`, `LOG_LEVEL`, `CORS_ORIGINS`, `APP_URL` | always |
-| API | `DATABASE_URL` | only when `db = postgres`; `postgresql://postgres:postgres@localhost:5432/<slug>` |
-| API | `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS` | only when `auth = better-auth` |
+| App      | Variable                                                               | Value                                                                             |
+| -------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| TanStack | `VITE_API_BASE`                                                        | `http://localhost:3000` when a server exists                                      |
+| Astro    | `PUBLIC_API_URL`                                                       | `http://localhost:3000` when a server exists                                      |
+| API      | `PORT`, `NODE_ENV`, `LOG_LEVEL`, `CORS_ORIGINS`, `APP_URL`             | always                                                                            |
+| API      | `DATABASE_URL`                                                         | only when `db = postgres`; `postgresql://postgres:postgres@localhost:5432/<slug>` |
+| API      | `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS` | only when `auth = better-auth`                                                    |
 
 - `APP_URL` is the primary frontend origin used in email links: private `http://localhost:5173` when selected, else public `http://localhost:4321`, else `http://localhost:3000`.
 - `CORS_ORIGINS` defaults to the selected frontend origins plus `http://localhost:3000`.
@@ -283,10 +291,10 @@ No Biome in the CLI; the repo uses oxlint/oxfmt where needed.
 type Conditions = Record<string, string | boolean>;
 
 type FileRule = {
-  path: string;        // glob relative to the package root
-  when?: Conditions;   // every condition must equal the context value
+  path: string; // glob relative to the package root
+  when?: Conditions; // every condition must equal the context value
   unless?: Conditions; // none may equal the context value
-  output?: string;     // optional destination rename
+  output?: string; // optional destination rename
 };
 ```
 
@@ -296,8 +304,8 @@ type FileRule = {
 
 ```ts
 type RenderContext = {
-  projectName: string;      // display name, e.g. "my-app"
-  slug: string;             // package-safe name
+  projectName: string; // display name, e.g. "my-app"
+  slug: string; // package-safe name
   clients: ClientId[];
   server: "hono" | "none";
   runtime: "bun" | "node";
@@ -305,10 +313,10 @@ type RenderContext = {
   auth: "none" | "better-auth";
   layout: "single" | "monorepo";
   monorepoTool: "none" | "turborepo" | "vite-plus";
-  appDir: string;           // "." in single, "apps/public" etc. in monorepo
+  appDir: string; // "." in single, "apps/public" etc. in monorepo
   pkgName: string;
-  apiUrl: string;           // "http://localhost:3000" when a server exists
-  appUrl: string;           // primary frontend origin used in email links
+  apiUrl: string; // "http://localhost:3000" when a server exists
+  appUrl: string; // primary frontend origin used in email links
   apps: Array<{ id: string; dir: string; pkgName: string }>;
 };
 ```
@@ -327,21 +335,21 @@ type RenderContext = {
 
 The API kit is the only kit whose wiring genuinely changes with features.
 
-| Path | Condition |
-| --- | --- |
-| `src/index.ts`, `src/utils/*` (core, except `transporter.ts`), `src/middlewares/{favicon,not-found,on-error,pino-logger}.ts` | always |
-| `src/config/env.ts` | rendered (`CORS_ORIGINS`, `APP_URL`; DB/auth vars only when present) |
-| `src/utils/create-app.ts` | rendered (`setDb()` only with db) |
-| `src/routes/index.ts` | rendered (auth route + OpenAPI merge only with auth; `/api/v1/docs` serves the local docs page) |
-| `src/views/docs-page.ts` | always; minimal local HTML + inline JS fetching `/api/v1/openapi.json` |
-| `src/views/landing-page.ts` | rendered (project title, local docs link) |
-| `src/types/index.ts` | rendered (`db` only with db; `user`/`session` only with auth) |
-| `src/modules/example/example.api.ts` | rendered (full CRUD when auth+db; minimal ping otherwise) |
-| `src/modules/example/{example.schema,example.service,example.validator}.ts` | `when: { "auth": "better-auth" }` |
-| `src/config/db.ts`, `src/middlewares/set-db.ts`, `drizzle.config.ts`, `drizzle/**` | `when: { "db": "postgres" }`; `db.ts` uses `pg` + `drizzle-orm/node-postgres` |
-| `src/config/auth.ts`, `src/middlewares/verify-auth.ts`, `src/modules/auth/**`, `src/utils/better-auth/**`, `src/emails/**`, `src/utils/seed-db.ts` | `when: { "auth": "better-auth" }` (auth implies db) |
-| `src/utils/transporter.ts` | never copied (replaced by the local file transport) |
-| `render.yaml`, `netlify.toml`, `DEPLOY.md`, `AGENTS.md`, `README.md`, `opencode.json` | never copied; the CLI renders project-level README/AGENTS |
+| Path                                                                                                                                               | Condition                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/index.ts`, `src/utils/*` (core, except `transporter.ts`), `src/middlewares/{favicon,not-found,on-error,pino-logger}.ts`                       | always                                                                                          |
+| `src/config/env.ts`                                                                                                                                | rendered (`CORS_ORIGINS`, `APP_URL`; DB/auth vars only when present)                            |
+| `src/utils/create-app.ts`                                                                                                                          | rendered (`setDb()` only with db)                                                               |
+| `src/routes/index.ts`                                                                                                                              | rendered (auth route + OpenAPI merge only with auth; `/api/v1/docs` serves the local docs page) |
+| `src/views/docs-page.ts`                                                                                                                           | always; minimal local HTML + inline JS fetching `/api/v1/openapi.json`                          |
+| `src/views/landing-page.ts`                                                                                                                        | rendered (project title, local docs link)                                                       |
+| `src/types/index.ts`                                                                                                                               | rendered (`db` only with db; `user`/`session` only with auth)                                   |
+| `src/modules/example/example.api.ts`                                                                                                               | rendered (full CRUD when auth+db; minimal ping otherwise)                                       |
+| `src/modules/example/{example.schema,example.service,example.validator}.ts`                                                                        | `when: { "auth": "better-auth" }`                                                               |
+| `src/config/db.ts`, `src/middlewares/set-db.ts`, `drizzle.config.ts`, `drizzle/**`                                                                 | `when: { "db": "postgres" }`; `db.ts` uses `pg` + `drizzle-orm/node-postgres`                   |
+| `src/config/auth.ts`, `src/middlewares/verify-auth.ts`, `src/modules/auth/**`, `src/utils/better-auth/**`, `src/emails/**`, `src/utils/seed-db.ts` | `when: { "auth": "better-auth" }` (auth implies db)                                             |
+| `src/utils/transporter.ts`                                                                                                                         | never copied (replaced by the local file transport)                                             |
+| `render.yaml`, `netlify.toml`, `DEPLOY.md`, `AGENTS.md`, `README.md`, `opencode.json`                                                              | never copied; the CLI renders project-level README/AGENTS                                       |
 
 Source-kit pre-work (one-time, keeps the kit runnable and local):
 
@@ -399,7 +407,7 @@ Exit codes: `0` success, `1` validation / coming-soon / user abort.
 
 ## 11. Testing and verification
 
-### Unit tests (`packages/cli`)
+### Unit tests (`apps/cli`)
 
 - Option resolution table: every rule in 6.3, including `--lang js`, coming-soon flags, auth without db, both-empty.
 - Manifest selection: `when`/`unless`/`output`, globs, nested paths.
@@ -419,7 +427,7 @@ After one warm `bun install`, disconnect the network and run `bun run dev` + `bu
 
 `bun run verify` executes the matrix on this machine:
 
-Each case: `webkit create` (via `bun run packages/cli/src/index.ts`) → `bun install` → typecheck/check → build. No live database.
+Each case: `webkit create` (via `bun run apps/cli/src/index.ts`) → `bun install` → typecheck/check → build. No live database.
 
 1. `site` (Astro single)
 2. `app` (TanStack single)
@@ -445,17 +453,17 @@ Each case: `webkit create` (via `bun run packages/cli/src/index.ts`) → `bun in
 
 ## 13. Risks
 
-| Risk | Mitigation |
-| --- | --- |
-| Manifest drift (file added, manifest not updated) | The local verify script renders and builds every case; required files fail the build |
-| Astro kit is new | Keep it minimal (pages, layout, blog collection); `astro check` + `astro build` in the verify matrix |
-| `bun --filter` / `vp run` exact syntax | Verify during implementation with `--help`; adjust root renderer |
-| Better Auth without Drizzle must be clean | Auth implies Postgres; renderer tests assert no auth files when `none` |
-| Node runtime scripts | `tsx` added only for `runtime = node`; one matrix case covers it |
-| Windows local use | Use `node:path`; integration tests use `os.tmpdir()` |
-| Remote reference slips into output | Static guard + manual offline build (section 11) |
-| `pg` driver rewrite breaks the API kit | Convert the source kit first; typecheck and build it before writing any renderer |
-| Vite+ cannot disable telemetry | Drop `vite-plus` from v1; `none` and `turborepo` remain |
+| Risk                                              | Mitigation                                                                                           |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Manifest drift (file added, manifest not updated) | The local verify script renders and builds every case; required files fail the build                 |
+| Astro kit is new                                  | Keep it minimal (pages, layout, blog collection); `astro check` + `astro build` in the verify matrix |
+| `bun --filter` / `vp run` exact syntax            | Verify during implementation with `--help`; adjust root renderer                                     |
+| Better Auth without Drizzle must be clean         | Auth implies Postgres; renderer tests assert no auth files when `none`                               |
+| Node runtime scripts                              | `tsx` added only for `runtime = node`; one matrix case covers it                                     |
+| Windows local use                                 | Use `node:path`; integration tests use `os.tmpdir()`                                                 |
+| Remote reference slips into output                | Static guard + manual offline build (section 11)                                                     |
+| `pg` driver rewrite breaks the API kit            | Convert the source kit first; typecheck and build it before writing any renderer                     |
+| Vite+ cannot disable telemetry                    | Drop `vite-plus` from v1; `none` and `turborepo` remain                                              |
 
 ## 14. Future (not v1)
 

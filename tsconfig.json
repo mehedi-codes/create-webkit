@@ -6,7 +6,18 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    "paths": {
+      "@webkit/types": ["./packages/types/src/index.ts"],
+      "@webkit/template-generator": ["./packages/template-generator/src/index.ts"]
+    }
   },
-  "include": ["packages/cli/src", "packages/cli/test", "packages/*/render", "scripts"]
+  "include": [
+    "apps/cli/src",
+    "apps/cli/test",
+    "packages/types/src",
+    "packages/template-generator/src",
+    "packages/template-generator/scripts",
+    "scripts"
+  ]
 }

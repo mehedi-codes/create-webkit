@@ -1,0 +1,13 @@
+{{#if (eq db "postgres")}}import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+{{/if}}import type { PinoLogger as HonoPinoLogger } from "hono-pino";
+{{#if (eq auth "better-auth")}}import type { BetterAuth } from "@/config/auth.js";
+{{/if}}
+
+export type AppBindings = {
+  Variables: {
+    logger: HonoPinoLogger;
+{{#if (eq db "postgres")}}    db: NodePgDatabase;
+{{/if}}{{#if (eq auth "better-auth")}}    user: BetterAuth["user"];
+    session: BetterAuth["session"];
+{{/if}}  };
+};

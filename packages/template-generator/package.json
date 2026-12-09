@@ -1,0 +1,24 @@
+{
+  "name": "@webkit/template-generator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fs-writer": "./src/fs-writer.ts"
+  },
+  "scripts": {
+    "generate-templates": "bun scripts/generate-templates.ts",
+    "pretypecheck": "bun run generate-templates"
+  },
+  "dependencies": {
+    "@webkit/types": "workspace:*",
+    "handlebars": "^4.7.8",
+    "memfs": "^4.17.0",
+    "tinyglobby": "^0.2.14"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

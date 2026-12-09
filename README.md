@@ -1,116 +1,186 @@
 # webkit
 
-A personal, local-only project generator. `webkit` copies a hand-maintained starter kit (or a
-combination of kits) into a new project and rewrites the pieces that depend on your choices.
+webkit is a local CLI that creates new web projects from templates in this repository. It can scaffold an Astro site, a TanStack Router app, a Hono API, or a small monorepo that combines them.
 
-It exists so a new web project starts from the same known-good Astro site, TanStack dashboard,
-and Hono API — with no remote templates, no CDN references, and no hosted services baked in.
+The generated output uses local files only. No remote templates, no CDN assets, and no hosted services are baked in. The only network step is `bun install` when you choose to install dependencies.
 
-## Source layout
+> [!NOTE]
+> This project is personal and local-only. It is meant to be run from this repository, not published as a package.
 
-```
-packages/
-  cli/               the generator: options, prompts, manifests, renderers, guard
-  astro/             Astro public-site kit (home, about, local markdown blog)
-  tanstack-router/   TanStack Router private-dashboard kit
-  hono/              Hono API kit (REST, local Postgres, Better Auth)
-docs/
-  design.md          approved design spec
-  implementation.md  implementation plan (tasks, renderer contract, verify matrix)
-scripts/
-  verify.ts          the ten-case local verification matrix
-```
+## What it can generate
 
-Each kit owns a `kit.manifest.json` that maps every file in the kit to a selection rule and,
-where needed, a renderer under `packages/*/render/`. Files not listed in the manifest are never
-copied; the manifest coverage test fails when a kit file has no rule.
+| Preset | What you get |
+| --- | --- |
+| `site` | Astro site |
+| `app` | TanStack Router app |
+| `api` | Hono API (Postgres + Better Auth by default) |
+| `fullstack` | TanStack Router app + Hono API |
+| `hybrid` | Astro site + TanStack Router app + Hono API |
+
+You can start from a preset and override individual options.
 
 ## Requirements
 
-- [Bun](https://bun.sh) 1.4+
-- Git (only if you pass `--git`)
-- A local PostgreSQL server (only for projects generated with `--db postgres`)
+- [Bun](https://bun.sh) 1.4 or newer
+- Git, only if you want `webkit` to run `git init`
+- A local PostgreSQL server, only for projects created with `--db postgres`
 
-## Install the CLI
+## Install
+
+Run these commands from the repository root:
 
 ```sh
-cd E:\dev\typescript\webkit
 bun install
 bun link
 ```
 
-`bun link` registers the `webkit` command globally. After changing the CLI, run it again.
+`bun link` registers the `webkit` command on your machine. Run it again after you change the CLI.
 
-## Create a project
+If you do not want to link the command, you can run it directly:
+
+```sh
+bun run webkit -- --help
+```
+
+## Use
+
+### Create a project
+
+Interactive mode asks for the missing choices:
 
 ```sh
 webkit create my-site
 ```
 
-The interactive prompts ask for clients, server, runtime, language, API style, database, auth,
-and monorepo tool. For scripted use, pass flags and `--yes`:
+For a non-interactive run, pass the options you want and `--yes`:
 
 ```sh
 webkit create my-site --preset site --yes
-webkit create my-app  --preset app  --yes --no-install
-webkit create my-api  --preset api  --yes --no-install
+webkit create my-app --preset app --yes --no-install
+webkit create my-api --preset api --yes --no-install
 ```
 
-### Presets
+The project is created in a new folder named after your project (for example `./my-site`).
 
-| Preset      | Clients                          | Server | Database | Auth        |
-| ----------- | -------------------------------- | ------ | -------- | ----------- |
-| `site`      | Astro                            | none   | none     | none        |
-| `app`       | TanStack Router                  | none   | none     | none        |
-| `api`       | none                             | Hono   | postgres | better-auth |
-| `fullstack` | TanStack Router                  | Hono   | postgres | better-auth |
-| `hybrid`    | Astro + TanStack Router          | Hono   | postgres | better-auth |
-
-Presets can be overridden per option, e.g.:
+### Common examples
 
 ```sh
+# API without a database or auth, running on Node
 webkit create my-api --preset api --db none --auth none --runtime node --yes
+
+# Hybrid monorepo with Turborepo
 webkit create my-stack --preset hybrid --monorepo-tool turborepo --yes
+
+# Two frontends, no server
 webkit create docs-plus-app --clients astro,tanstack-router --server none --yes
+
+# Preview the plan without writing files
+webkit create my-site --preset site --dry-run --yes
 ```
 
-Useful flags: `--clients <list>`, `--server <hono|none>`, `--runtime <bun|node>`, `--lang <ts>`,
-`--api rest`, `--db <postgres|none>`, `--auth <better-auth|none>`,
-`--monorepo-tool <none|turborepo|vite-plus>`, `--install`, `--git`, `--force`, `--dry-run`,
-`--yes`, `--no-install`, `--no-git`.
+### Options
 
-`--dry-run` prints the file plan without writing anything.
+| Flag | Values | Notes |
+| --- | --- | --- |
+| `--preset` | `site`, `app`, `api`, `fullstack`, `hybrid` | Starting point; flags below can override it |
+| `--clients` | `astro`, `tanstack-router`, `none` (comma-separated) | `none` means no frontend apps |
+| `--server` | `hono`, `none` | |
+| `--runtime` | `bun`, `node` | |
+| `--lang` | `ts` | TypeScript only. Passing `js` prints a notice and continues with TypeScript. |
+| `--api` | `rest` | |
+| `--db` | `postgres`, `none` | |
+| `--auth` | `better-auth`, `none` | `better-auth` requires a database |
+| `--monorepo-tool` | `none`, `turborepo`, `vite-plus` | |
+| `--yes` | | Accept defaults for missing values |
+| `--dry-run` | | Show what would be created, write nothing |
+| `--install` / `--no-install` | | Run `bun install` in the new project |
+| `--git` / `--no-git` | | Run `git init` in the new project |
+| `--force` | | Allow writing into an existing non-empty directory |
 
-### Layout rules
+`--dry-run` prints the file plan and exits without creating files.
 
-- No clients + one server → single project.
-- One app → single project.
-- Two or more apps → monorepo (`apps/public`, `apps/private`, `apps/api`).
-- `db none` and `auth none` leave no files, imports, env vars, dependencies, or scripts behind.
-- JavaScript is not supported: the CLI prints `Wrong answer, using TypeScript instead` and
-  continues with TypeScript.
-
-## Verify
+### After generation
 
 ```sh
-bun test          # unit and integration tests
-bun run typecheck # tsc over the CLI and scripts
-bun run verify    # ten-case matrix: create → install → build → guard
+cd my-site
+bun install
+bun run dev
 ```
 
-`bun run verify` creates a project per case in a temporary directory, installs it, runs the
-kit's own checks, and scans the result for remote references. Failed cases are kept in the temp
-directory and their path is printed.
+For a project with `--db postgres`, create a local PostgreSQL database with the same name as your project slug, copy the generated `.env.example` to `.env.development` (or `.env` for a plain app), then run the database push command shown in the generated `README.md`.
 
-## Local-only rule
+## How generated projects are laid out
 
-This repository and every generated project must stay local:
+- No clients and one server creates a single project.
+- One app creates a single project.
+- Two or more apps creates a monorepo under `apps/` (`apps/public`, `apps/private`, `apps/api`).
 
-- No remote templates, fonts, CDN scripts, hosted databases, SMTP providers, or telemetry.
-- `bun install` is the only network operation allowed.
-- `localhost` URLs and the SVG namespace (`http://www.w3.org/2000/svg`) are allowed.
-- `packages/cli/src/guard.ts` enforces this for generated projects; the verify matrix runs it on
-  every case.
+`db none` and `auth none` remove that feature completely: no leftover files, imports, env vars, dependencies, or scripts.
 
-There are no publish or deploy instructions here on purpose — these projects are not published
-from this repo.
+## Develop this repository
+
+### Setup
+
+```sh
+bun install
+```
+
+### Common commands
+
+```sh
+bun run test          # tests for the CLI and generator
+bun run typecheck     # TypeScript check
+bun run lint          # oxlint
+bun run fmt:check     # formatting check
+bun run fmt           # format files
+bun run check         # fmt:check + lint + typecheck + test
+bun run generate-templates  # rebuild src/templates.generated.ts
+bun run verify        # create, install, build, and guard all 10 cases
+```
+
+`bun run verify` is slow because it installs and builds generated projects. To rerun one case or do a fast structure check:
+
+```sh
+bun run verify -- --list
+bun run verify -- site
+bun run verify -- --skip-install site
+```
+
+### Project layout
+
+```text
+apps/
+  cli/                     CLI: options, prompts, presets, guard
+packages/
+  types/                   shared types and schemas
+  template-generator/      template engine
+    src/generator.ts       builds a VirtualFileTree in memory
+    src/fs-writer.ts       writes the tree to disk
+    src/template-handlers/ root, frontend, backend handlers and package manifests
+    templates/             source template files (.hbs and static files)
+scripts/
+  verify.ts                end-to-end verification matrix
+docs/
+  design.md                design spec
+  implementation.md        implementation plan and verify matrix
+```
+
+### Working on templates
+
+Template source files live under `packages/template-generator/templates/`. The generator embeds them into `packages/template-generator/src/templates.generated.ts`.
+
+After changing a template, regenerate the embedded file:
+
+```sh
+bun run generate-templates
+```
+
+The test suite fails if the embedded templates do not match the template directory.
+
+Handlers also generate some files directly (for example `package.json`, `.env.example`, `README.md`, `AGENTS.md`, `.gitignore`, and `turbo.json`), so those are changed in handler code, not in `templates/`.
+
+### Local-only guard
+
+`apps/cli/src/guard.ts` scans generated projects for remote URLs and other disallowed references. `bun run verify` runs this guard for every case. If a case fails, the generated project is left in a temp directory and the path is printed.
+
+For more detail, see [docs/design.md](docs/design.md) and [docs/implementation.md](docs/implementation.md).

@@ -1,21 +1,36 @@
 {
-  "name": "create-webkit",
+  "name": "webkit",
   "version": "0.0.0",
-  "private": false,
-  "type": "module",
-  "workspaces": ["packages/*"],
+  "private": true,
   "bin": {
-    "create-webkit": "./packages/cli/src/index.ts"
+    "create-webkit": "./apps/cli/src/index.ts"
   },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
   "scripts": {
-    "test": "cd packages/cli && bun test",
+    "test": "cd apps/cli && bun test",
     "typecheck": "tsc -p tsconfig.json",
+    "lint": "oxlint -c .oxlintrc.json .",
+    "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
+    "check": "bun run fmt:check && bun run lint && bun run typecheck && bun run test",
+    "generate-templates": "bun packages/template-generator/scripts/generate-templates.ts",
     "verify": "bun scripts/verify.ts",
-    "link": "cd packages/cli && bun link",
-    "webkit": "bun packages/cli/src/index.ts"
+    "link": "bun link",
+    "webkit": "bun apps/cli/src/index.ts"
   },
   "devDependencies": {
+    "@oxlint/plugins": "1.97.0",
     "@types/bun": "^1.4.5",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "packageManager": "bun@1.4.5"
 }

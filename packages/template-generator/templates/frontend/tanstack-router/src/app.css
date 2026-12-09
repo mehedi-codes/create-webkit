@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(#ffffff1a, currentColor);
+  }
+
+  ::selection {
+    background-color: #09090b;
+    color: #fdffff;
+  }
+
+  body {
+    background-color: #09090b;
+    color: #fdffff;
+    font-family:
+      ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+  }
+}
